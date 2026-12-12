@@ -1,44 +1,74 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
-import { api, CATEGORIA, fmt, type Categoria, type Severidade } from "../api";
-import { BotaoExportar, Cabecalho, Erro, SevBadge, useCarregar } from "../componentes";
+import { api, DIMENSAO, fmt, SITUACAO, type Dimensao, type Filtros } from "../api";
+import { BotaoExportar, Cabecalho, Erro, Kpi, useCarregar } from "../componentes";
 import type { Navegar } from "../App";
+import TabelaGrupo from "./TabelaGrupo";
+import { filtroDoGrupo } from "./selecao";
 
-export default function Painel({ navegar, aposMudanca }: { navegar: Navegar; aposMudanca: () => void }) {
-  const { dados: r, erro, carregando } = useCarregar(api.resumo, []);
+const BLOCOS: Dimensao[] = ["placa", "motorista", "rota", "tomador"];
+const TOP = 8;
+
+function Bloco({ d, filtros, setFiltros, navegar }: { d: Dimensao; filtros: Filtros; setFiltros: (f: Filtros) => void; navegar: Navegar }) {
+  const { dados, erro } = useCarregar(() => api.agrupado(d, filtros), [d, JSON.stringify(filtros)]);
+  return (
+    <section className="cartao">
+      <div className="cartao-topo">
+        <h2>Por {DIMENSAO[d].toLowerCase()}</h2>
+        {dados && dados.length > TOP && (
+          <button className="link" onClick={() => navegar("resumos", { dimensao: d })}>
+            Ver todos ({dados.length})
+          </button>
+        )}
+      </div>
+      <Erro msg={erro} />
+      {dados && dados.length === 0 && <p className="mudo">Nada no filtro atual.</p>}
+      {dados && dados.length > 0 && (
+        <TabelaGrupo dimensao={d} dados={dados.slice(0, TOP)} compacta onSelecionar={(g) => {
+          const f = filtroDoGrupo(d, g, filtros);
+          if (f) setFiltros(f);
+        }} />
+      )}
+    </section>
+  );
+}
+
+export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanca, temDados }: {
+  barra: ReactNode; filtros: Filtros; setFiltros: (f: Filtros) => void; navegar: Navegar; aposMudanca: () => void; temDados: boolean;
+}) {
+  const chave = JSON.stringify(filtros);
+  const { dados: r, erro } = useCarregar(() => api.resumo(filtros), [chave]);
+  const meses = useCarregar(() => api.agrupado("mes", filtros), [chave]);
   const [ocupado, setOcupado] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
-  const carregarExemplo = async () => {
-    setOcupado(true);
-    setErroAcao(null);
-    try {
-      await api.exemplos();
-      aposMudanca();
-    } catch (e) {
-      setErroAcao((e as Error).message);
-    } finally {
-      setOcupado(false);
-    }
-  };
-
-  if (carregando && !r) return <p className="carregando">Carregando…</p>;
-  if (!r) return <Erro msg={erro ?? "Não foi possível carregar o painel. O backend está rodando?"} />;
-
-  if (r.documentos === 0 && r.registros === 0) {
+  if (!temDados) {
+    const exemplo = async () => {
+      setOcupado(true);
+      setErroAcao(null);
+      try {
+        await api.exemplos();
+        aposMudanca();
+      } catch (e) {
+        setErroAcao((e as Error).message);
+      } finally {
+        setOcupado(false);
+      }
+    };
     return (
       <>
-        <Cabecalho titulo="Painel" />
+        <Cabecalho titulo="Visão geral" />
         <section className="boas-vindas">
-          <h2>Nenhum documento importado ainda</h2>
+          <h2>Nenhum XML importado ainda</h2>
           <p>
-            Envie os XMLs de NF-e e CT-e (soltos ou em .zip) e a planilha de controle. O sistema lê cada documento, procura duplicidades e confere o que está na planilha contra o
-            que está nos XMLs.
+            Envie os XMLs de CT-e e MDF-e (soltos ou em .zip, com os eventos de cancelamento se tiver). O sistema liga cada CT-e à viagem do MDF-e e calcula o faturamento
+            por placa, motorista, rota, cliente e período.
           </p>
           <div className="linha-botoes">
             <button className="btn primario" onClick={() => navegar("importar")}>
-              Importar arquivos
+              Importar XML
             </button>
-            <button className="btn" onClick={carregarExemplo} disabled={ocupado}>
+            <button className="btn" onClick={exemplo} disabled={ocupado}>
               {ocupado ? "Carregando exemplo…" : "Carregar dados de exemplo"}
             </button>
           </div>
@@ -48,94 +78,64 @@ export default function Painel({ navegar, aposMudanca }: { navegar: Navegar; apo
     );
   }
 
-  const sev = (s: Severidade) => r.por_severidade[s] ?? 0;
-  const maior = Math.max(1, ...r.por_codigo.map((c) => c.total));
-
   return (
     <>
       <Cabecalho
-        titulo="Painel"
-        sub={`${fmt.numero(r.importacoes)} importações · ${fmt.numero(r.documentos)} documentos · ${fmt.numero(r.registros)} lançamentos na planilha`}
-        acoes={<BotaoExportar href="/api/relatorios/inconsistencias.xlsx">Relatório de inconsistências</BotaoExportar>}
+        titulo="Visão geral"
+        sub={r?.periodo.inicio ? `CT-e emitidos de ${fmt.data(r.periodo.inicio)} a ${fmt.data(r.periodo.fim)}` : "Nenhum CT-e no filtro"}
+        acoes={<BotaoExportar href={api.urlExcel(filtros)}>Exportar Excel</BotaoExportar>}
       />
-
-      <section className="kpis">
-        <div className="kpi">
-          <span className="kpi-rotulo">Documentos</span>
-          <strong>{fmt.numero(r.documentos)}</strong>
-          <span className="kpi-det">
-            {fmt.numero(r.por_tipo.NFe ?? 0)} NF-e · {fmt.numero(r.por_tipo.CTe ?? 0)} CT-e
-          </span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-rotulo">Valor dos CT-e (fretes)</span>
-          <strong>{fmt.moeda(r.valor_por_tipo.CTe ?? 0)}</strong>
-          <span className="kpi-det">NF-e: {fmt.moeda(r.valor_por_tipo.NFe ?? 0)} em mercadorias</span>
-        </div>
-        <button className="kpi kpi-clicavel sev-borda-alta" onClick={() => navegar("inconsistencias", { severidade: "alta" })}>
-          <span className="kpi-rotulo">Gravidade alta</span>
-          <strong>{fmt.numero(sev("alta"))}</strong>
-          <span className="kpi-det">risco financeiro ou fiscal</span>
-        </button>
-        <button className="kpi kpi-clicavel sev-borda-media" onClick={() => navegar("inconsistencias", { severidade: "media" })}>
-          <span className="kpi-rotulo">Gravidade média</span>
-          <strong>{fmt.numero(sev("media"))}</strong>
-          <span className="kpi-det">pede conferência</span>
-        </button>
-        <button className="kpi kpi-clicavel sev-borda-baixa" onClick={() => navegar("inconsistencias", { severidade: "baixa" })}>
-          <span className="kpi-rotulo">Gravidade baixa</span>
-          <strong>{fmt.numero(sev("baixa"))}</strong>
-          <span className="kpi-det">diferenças menores</span>
-        </button>
-      </section>
-
-      <div className="grade-2">
-        <section className="cartao">
-          <h2>Problemas encontrados</h2>
-          {r.por_codigo.length === 0 ? (
-            <p className="mudo">Nenhuma inconsistência. Tudo confere.</p>
-          ) : (
-            <ul className="lista-barras">
-              {r.por_codigo.map((c) => (
-                <li key={c.codigo}>
-                  <button onClick={() => navegar("inconsistencias", { codigo: c.codigo })}>
-                    <span className="lb-topo">
-                      <SevBadge s={c.severidade} />
-                      <span className="lb-titulo">{c.titulo}</span>
-                      <span className="lb-num">{c.total}</span>
-                    </span>
-                    <span className="barra">
-                      <span className={`barra-fill sev-fundo-${c.severidade}`} style={{ width: `${(c.total / maior) * 100}%` }} />
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+      <Erro msg={erro} />
+      {r && (
+        <>
+          <section className="kpis">
+            <Kpi destaque rotulo="Faturamento" valor={fmt.moeda(r.faturamento)} detalhe={`${fmt.numero(r.ctes)} CT-e válidos`} />
+            <Kpi rotulo="Viagens" valor={fmt.numero(r.viagens)} detalhe={`média ${fmt.moeda(r.media_por_viagem)}`} />
+            <Kpi rotulo="Ticket médio por CT-e" valor={fmt.moeda(r.ticket_medio_cte)} />
+            <Kpi rotulo="Peso transportado" valor={fmt.ton(r.peso_kg)} detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`} />
+            <Kpi rotulo="Frota e equipe" valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`} detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`} />
+          </section>
+          {(r.sem_viagem.ctes > 0 || r.fora_do_faturamento.length > 0) && (
+            <div className="avisos">
+              {r.sem_viagem.ctes > 0 && (
+                <button className="aviso" onClick={() => setFiltros({ ...filtros, placa: "-" })}>
+                  <strong>{fmt.moeda(r.sem_viagem.faturamento)}</strong> em {r.sem_viagem.ctes} CT-e sem MDF-e: entram no total, mas sem placa nem motorista.
+                </button>
+              )}
+              {r.fora_do_faturamento.length > 0 && (
+                <button className="aviso neutro" onClick={() => navegar("ctes")}>
+                  Fora do faturamento:{" "}
+                  {r.fora_do_faturamento.map((x) => `${x.ctes} ${SITUACAO[x.situacao]?.toLowerCase() ?? x.situacao} (${fmt.moedaCurta(x.valor)})`).join(", ")}.
+                </button>
+              )}
+            </div>
           )}
-        </section>
-
-        <section className="cartao">
-          <h2>Por categoria</h2>
-          <dl className="categorias">
-            {(Object.keys(CATEGORIA) as Categoria[]).map((c) => (
-              <button key={c} className="categoria" onClick={() => navegar("inconsistencias", { categoria: c })}>
-                <dt>{CATEGORIA[c]}</dt>
-                <dd>{fmt.numero(r.por_categoria[c] ?? 0)}</dd>
-              </button>
-            ))}
-          </dl>
-          <p className="mudo pequeno">
-            <strong>Duplicidade</strong>: documento ou lançamento repetido. <strong>Documento</strong>: problema no próprio XML. <strong>Conciliação</strong>: planilha e XML
-            não batem.
-          </p>
-          <div className="linha-botoes">
-            <button className="btn" onClick={() => navegar("importar")}>
-              Importar mais arquivos
-            </button>
-            <BotaoExportar href="/api/relatorios/documentos.xlsx">Documentos</BotaoExportar>
-          </div>
-        </section>
+        </>
+      )}
+      {barra}
+      <div className="grade-2">
+        {BLOCOS.map((d) => (
+          <Bloco key={d} d={d} filtros={filtros} setFiltros={setFiltros} navegar={navegar} />
+        ))}
       </div>
+      {meses.dados && meses.dados.length > 0 && (
+        <section className="cartao">
+          <div className="cartao-topo">
+            <h2>Por mês</h2>
+            <button className="link" onClick={() => navegar("resumos", { dimensao: "dia" })}>
+              Ver por dia
+            </button>
+          </div>
+          <TabelaGrupo dimensao="mes" dados={meses.dados} onSelecionar={(g) => {
+            const f = filtroDoGrupo("mes", g, filtros);
+            if (f) setFiltros(f);
+          }} />
+        </section>
+      )}
+      <p className="mudo pequeno rodape">
+        Faturamento = soma do valor da prestação (vTPrest) dos CT-e autorizados, sem cancelados, substituídos ou anulados, pela data de emissão do CT-e. Placa e motorista vêm do
+        MDF-e que transportou o CT-e. Clique numa linha para filtrar.
+      </p>
     </>
   );
 }

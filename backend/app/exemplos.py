@@ -1,186 +1,209 @@
-"""Gera um conjunto de XMLs (NF-e/CT-e) e uma planilha de controle de fretes com problemas plantados."""
+"""Gera dois meses de XMLs de uma transportadora fictícia: CT-e 4.00, MDF-e 3.00 e eventos.
+
+Casos especiais incluídos de propósito:
+- CT-e cancelados (evento 110111) que não devem somar no faturamento;
+- um MDF-e cancelado e reemitido: os CT-e passam para o novo manifesto;
+- um CT-e substituído por outro (tpCTe 3): só o substituto conta;
+- CT-e sem MDF-e (faturamento sem placa/motorista);
+- troca de motorista no meio da viagem (evento 110114).
+"""
 
 import io
+import random
 import zipfile
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
-from openpyxl import Workbook
+from .validacao import dv_chave
 
-from .validacao import chave_valida, dv_chave
-
-NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
+NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
 
 
-def gerar_cnpj(base12: str) -> str:
-    def dv(parcial: str) -> str:
-        pesos = list(range(len(parcial) - 7, 1, -1)) + list(range(9, 1, -1))
-        r = sum(int(c) * p for c, p in zip(parcial, pesos)) % 11
+def _dv_cnpj(base12: str) -> str:
+    def dv(p: str) -> str:
+        pesos = list(range(len(p) - 7, 1, -1)) + list(range(9, 1, -1))
+        r = sum(int(c) * w for c, w in zip(p, pesos)) % 11
         return "0" if r < 2 else str(11 - r)
     c = base12 + dv(base12)
     return c + dv(c)
 
 
-TRANSPORTADORA = (gerar_cnpj("123456780001"), "TRANSPORTES ROTA SUL LTDA", "Curitiba")
-EMBARCADORES = [
-    (gerar_cnpj("987654320001"), "INDUSTRIA ALFA ALIMENTOS SA", "Ponta Grossa"),
-    (gerar_cnpj("456789010001"), "METALURGICA BETA LTDA", "Joinville"),
-    (gerar_cnpj("112233440001"), "DISTRIBUIDORA GAMA LTDA", "Londrina"),
-]
-CLIENTES = [
-    (gerar_cnpj("556677880001"), "ATACADO DELTA LTDA", "Sao Paulo"),
-    (gerar_cnpj("998877660001"), "SUPERMERCADOS EPSILON SA", "Campinas"),
-]
-PLACAS = ["ABC1D23", "QWE4R56", "RTY7U89", "BRA2E19"]
-INICIO = date(2026, 11, 3)
+def _dv_cpf(base9: str) -> str:
+    def dv(p: str) -> str:
+        return str((sum(int(c) * w for c, w in zip(p, range(len(p) + 1, 1, -1))) * 10) % 11 % 10)
+    c = base9 + dv(base9)
+    return c + dv(c)
 
 
-def montar_chave(uf: str, data: date, cnpj: str, modelo: str, serie: int, numero: int, codigo: int) -> str:
-    base = f"{uf}{data:%y%m}{cnpj}{modelo}{serie:03d}{numero:09d}1{codigo:08d}"
+TRANSP = (_dv_cnpj("123456780001"), "TRANSPORTES ROTA SUL LTDA", "Curitiba", "PR", "4106902")
+PLACAS = [("ABC1D23", "REB1A11"), ("QWE4R56", "REB2B22"), ("RTY7U89", "REB3C33"),
+          ("BRA2E19", "REB4D44"), ("KLM3N45", "REB5E55"), ("PQR6S78", None)]
+MOTORISTAS = [("JOAO PEREIRA DA SILVA", _dv_cpf("123456789")), ("MARIA APARECIDA SOUZA", _dv_cpf("234567891")),
+              ("CARLOS EDUARDO LIMA", _dv_cpf("345678912")), ("ANA PAULA FERREIRA", _dv_cpf("456789123")),
+              ("PEDRO HENRIQUE ROCHA", _dv_cpf("567891234")), ("LUCAS MARTINS COSTA", _dv_cpf("678912345")),
+              ("RAFAEL GOMES TEIXEIRA", _dv_cpf("789123456"))]  # o último cobre folgas
+CLIENTES = [(_dv_cnpj("987654320001"), "INDUSTRIA ALFA ALIMENTOS SA", "Ponta Grossa", "PR", "4119905"),
+            (_dv_cnpj("456789010001"), "METALURGICA BETA LTDA", "Curitiba", "PR", "4106902"),
+            (_dv_cnpj("112233440001"), "DISTRIBUIDORA GAMA LTDA", "Araucaria", "PR", "4101804"),
+            (_dv_cnpj("223344550001"), "PAPEL E CELULOSE DELTA SA", "Sao Jose dos Pinhais", "PR", "4125506"),
+            (_dv_cnpj("334455660001"), "QUIMICA EPSILON LTDA", "Curitiba", "PR", "4106902")]
+DESTINOS = [("Sao Paulo", "SP", "3550308", 3.10), ("Campinas", "SP", "3509502", 3.40),
+            ("Joinville", "SC", "4209102", 1.40), ("Florianopolis", "SC", "4205407", 2.00),
+            ("Porto Alegre", "RS", "4314902", 3.60), ("Londrina", "PR", "4113700", 2.30)]
+DESTINATARIOS = [(_dv_cnpj("556677880001"), "ATACADO OMEGA LTDA"), (_dv_cnpj("998877660001"), "SUPERMERCADOS SIGMA SA"),
+                 (_dv_cnpj("776655440001"), "CONSTRUTORA KAPPA LTDA"), (_dv_cnpj("665544330001"), "COMERCIAL LAMBDA LTDA")]
+PRODUTOS = ["ALIMENTOS", "BOBINAS DE ACO", "PAPEL", "PRODUTOS QUIMICOS", "DIVERSOS"]
+INICIO = datetime(2026, 10, 1, 7, 0)
+
+
+def chave(modelo: str, data: datetime, serie: int, numero: int, codigo: int) -> str:
+    base = f"41{data:%y%m}{TRANSP[0]}{modelo}{serie:03d}{numero:09d}1{codigo:08d}"
     return base + str(dv_chave(base))
 
 
-def xml_nfe(chave, numero, data, emit, dest, itens, placa=None, peso=None, protocolo=True, numero_xml=None):
-    v_prod = sum(q * v for _, q, v in itens)
-    dets = "".join(
-        f'<det nItem="{i}"><prod><cProd>{i:03d}</cProd><xProd>{nome}</xProd><CFOP>6102</CFOP><uCom>UN</uCom>'
-        f"<qCom>{q}</qCom><vUnCom>{v:.2f}</vUnCom><vProd>{q * v:.2f}</vProd></prod></det>"
-        for i, (nome, q, v) in enumerate(itens, start=1)
-    )
-    transp = "<transp><modFrete>0</modFrete>"
-    if placa:
-        transp += f"<veicTransp><placa>{placa}</placa><UF>PR</UF></veicTransp>"
-    if peso:
-        transp += f"<vol><qVol>1</qVol><pesoB>{peso:.3f}</pesoB></vol>"
-    transp += "</transp>"
-    inf = (
-        f'<infNFe Id="NFe{chave}" versao="4.00"><ide><cUF>41</cUF><mod>55</mod><serie>1</serie>'
-        f"<nNF>{numero_xml or numero}</nNF><dhEmi>{data.isoformat()}T09:30:00-03:00</dhEmi><tpNF>1</tpNF></ide>"
-        f"<emit><CNPJ>{emit[0]}</CNPJ><xNome>{emit[1]}</xNome><enderEmit><xMun>{emit[2]}</xMun></enderEmit></emit>"
-        f"<dest><CNPJ>{dest[0]}</CNPJ><xNome>{dest[1]}</xNome><enderDest><xMun>{dest[2]}</xMun></enderDest></dest>"
-        f"{dets}<total><ICMSTot><vProd>{v_prod:.2f}</vProd><vICMS>{v_prod * Decimal('0.12'):.2f}</vICMS>"
-        f"<vNF>{v_prod:.2f}</vNF></ICMSTot></total>{transp}</infNFe>"
-    )
-    prot = (f'<protNFe versao="4.00"><infProt><chNFe>{chave}</chNFe><cStat>100</cStat>'
-            f"<nProt>141260000{numero:06d}</nProt></infProt></protNFe>") if protocolo else ""
-    return f'<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="{NS_NFE}" versao="4.00"><NFe>{inf}</NFe>{prot}</nfeProc>'.encode()
+def _dh(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%S-03:00")
 
 
-def xml_cte(chave, numero, data, rem, dest, comps, total, nfes, placa, peso, protocolo=True):
-    comp_xml = "".join(f"<Comp><xNome>{n}</xNome><vComp>{v:.2f}</vComp></Comp>" for n, v in comps)
-    docs = "".join(f"<infNFe><chave>{c}</chave></infNFe>" for c in nfes)
+def xml_cte(ch, numero, data, cliente, dest_mun, destinatario, valor, peso, produto, nfe, tipo="0", ref=None, toma4=None):
+    pedagio = Decimal("85.00") if dest_mun[1] != "PR" else Decimal("42.00")
+    comps = [("FRETE PESO", valor - pedagio - Decimal("35.00")), ("PEDAGIO", pedagio), ("GRIS", Decimal("35.00"))]
+    comp = "".join(f"<Comp><xNome>{n}</xNome><vComp>{v:.2f}</vComp></Comp>" for n, v in comps)
+    tom = (f"<toma4><toma>4</toma><CNPJ>{toma4[0]}</CNPJ><xNome>{toma4[1]}</xNome>"
+           f"<enderToma><xMun>{toma4[2]}</xMun><UF>{toma4[3]}</UF></enderToma></toma4>") if toma4 else "<toma3><toma>0</toma></toma3>"
+    sub = f"<infCteSub><chCte>{ref}</chCte></infCteSub>" if tipo == "3" and ref else ""
     inf = (
-        f'<infCte Id="CTe{chave}" versao="4.00"><ide><cUF>41</cUF><CFOP>6353</CFOP><mod>57</mod><serie>1</serie>'
-        f"<nCT>{numero}</nCT><dhEmi>{data.isoformat()}T14:00:00-03:00</dhEmi><xMunIni>{rem[2]}</xMunIni>"
-        f"<xMunFim>{dest[2]}</xMunFim></ide>"
-        f'<compl><ObsCont xCampo="PLACA"><xTexto>{placa}</xTexto></ObsCont></compl>'
-        f"<emit><CNPJ>{TRANSPORTADORA[0]}</CNPJ><xNome>{TRANSPORTADORA[1]}</xNome></emit>"
-        f"<rem><CNPJ>{rem[0]}</CNPJ><xNome>{rem[1]}</xNome></rem>"
-        f"<dest><CNPJ>{dest[0]}</CNPJ><xNome>{dest[1]}</xNome></dest>"
-        f"<vPrest><vTPrest>{total:.2f}</vTPrest><vRec>{total:.2f}</vRec>{comp_xml}</vPrest>"
-        f"<imp><ICMS><ICMS00><CST>00</CST><vBC>{total:.2f}</vBC><pICMS>12.00</pICMS>"
-        f"<vICMS>{total * Decimal('0.12'):.2f}</vICMS></ICMS00></ICMS></imp>"
-        f"<infCTeNorm><infCarga><vCarga>50000.00</vCarga><proPred>DIVERSOS</proPred>"
+        f'<infCte Id="CTe{ch}" versao="4.00"><ide><cUF>41</cUF><cCT>{numero:08d}</cCT><CFOP>{"5353" if dest_mun[1] == "PR" else "6353"}</CFOP>'
+        f"<natOp>PRESTACAO DE SERVICO DE TRANSPORTE</natOp><mod>57</mod><serie>1</serie><nCT>{numero}</nCT>"
+        f"<dhEmi>{_dh(data)}</dhEmi><tpCTe>{tipo}</tpCTe><modal>01</modal><tpServ>0</tpServ>"
+        f"<cMunIni>{cliente[4]}</cMunIni><xMunIni>{cliente[2]}</xMunIni><UFIni>{cliente[3]}</UFIni>"
+        f"<cMunFim>{dest_mun[2]}</cMunFim><xMunFim>{dest_mun[0]}</xMunFim><UFFim>{dest_mun[1]}</UFFim>{tom}</ide>"
+        f"<emit><CNPJ>{TRANSP[0]}</CNPJ><xNome>{TRANSP[1]}</xNome><enderEmit><xMun>{TRANSP[2]}</xMun><UF>{TRANSP[3]}</UF></enderEmit></emit>"
+        f"<rem><CNPJ>{cliente[0]}</CNPJ><xNome>{cliente[1]}</xNome><enderReme><xMun>{cliente[2]}</xMun><UF>{cliente[3]}</UF></enderReme></rem>"
+        f"<dest><CNPJ>{destinatario[0]}</CNPJ><xNome>{destinatario[1]}</xNome><enderDest><xMun>{dest_mun[0]}</xMun><UF>{dest_mun[1]}</UF></enderDest></dest>"
+        f"<vPrest><vTPrest>{valor:.2f}</vTPrest><vRec>{valor:.2f}</vRec>{comp}</vPrest>"
+        f"<imp><ICMS><ICMS00><CST>00</CST><vBC>{valor:.2f}</vBC><pICMS>12.00</pICMS><vICMS>{valor * Decimal('0.12'):.2f}</vICMS></ICMS00></ICMS></imp>"
+        f"<infCTeNorm><infCarga><vCarga>{peso * Decimal('6.5'):.2f}</vCarga><proPred>{produto}</proPred>"
         f"<infQ><cUnid>01</cUnid><tpMed>PESO BRUTO</tpMed><qCarga>{peso:.4f}</qCarga></infQ></infCarga>"
-        f"<infDoc>{docs}</infDoc><infModal versaoModal=\"4.00\"><rodo><RNTRC>12345678</RNTRC></rodo></infModal>"
-        f"</infCTeNorm></infCte>"
+        f"<infDoc><infNFe><chave>{nfe}</chave></infNFe></infDoc>{sub}"
+        f'<infModal versaoModal="4.00"><rodo><RNTRC>12345678</RNTRC></rodo></infModal></infCTeNorm></infCte>'
     )
-    prot = (f'<protCTe versao="4.00"><infProt><chCTe>{chave}</chCTe><cStat>100</cStat>'
-            f"<nProt>341260000{numero:06d}</nProt></infProt></protCTe>") if protocolo else ""
+    prot = f"<protCTe versao=\"4.00\"><infProt><chCTe>{ch}</chCTe><cStat>100</cStat><nProt>3412600{numero:08d}</nProt></infProt></protCTe>"
     return f'<?xml version="1.0" encoding="UTF-8"?><cteProc xmlns="{NS_CTE}" versao="4.00"><CTe>{inf}</CTe>{prot}</cteProc>'.encode()
 
 
-def _digitos_trocados(chave: str) -> str:
-    """Troca dois dígitos vizinhos, como num erro de digitação que o DV consegue detectar."""
-    for p in range(26, 42):
-        ch = chave[:p] + chave[p + 1] + chave[p] + chave[p + 2:]
-        if ch != chave and not chave_valida(ch):
-            return ch
-    return chave
+def xml_mdfe(ch, numero, data, placa, reboque, motorista, dest_mun, ctes: list[tuple[str, Decimal, Decimal]]):
+    peso = sum(p for _, _, p in ctes)
+    carga = sum(p * Decimal("6.5") for _, _, p in ctes)
+    percurso = "<infPercurso><UFPer>SC</UFPer></infPercurso>" if dest_mun[1] == "RS" else ""
+    reb = (f"<veicReboque><placa>{reboque}</placa><tara>7000</tara><capKG>30000</capKG><tpCar>02</tpCar><UF>PR</UF></veicReboque>"
+           if reboque else "")
+    docs = "".join(f"<infCTe><chCTe>{c}</chCTe></infCTe>" for c, _, _ in ctes)
+    inf = (
+        f'<infMDFe Id="MDFe{ch}" versao="3.00"><ide><cUF>41</cUF><tpAmb>1</tpAmb><tpEmit>1</tpEmit><mod>58</mod>'
+        f"<serie>1</serie><nMDF>{numero}</nMDF><cMDF>{numero:08d}</cMDF><modal>1</modal><dhEmi>{_dh(data)}</dhEmi>"
+        f"<UFIni>PR</UFIni><UFFim>{dest_mun[1]}</UFFim><infMunCarrega><cMunCarrega>{TRANSP[4]}</cMunCarrega>"
+        f"<xMunCarrega>{TRANSP[2]}</xMunCarrega></infMunCarrega>{percurso}<dhIniViagem>{_dh(data + timedelta(hours=1))}</dhIniViagem></ide>"
+        f"<emit><CNPJ>{TRANSP[0]}</CNPJ><xNome>{TRANSP[1]}</xNome><enderEmit><xMun>{TRANSP[2]}</xMun><UF>{TRANSP[3]}</UF></enderEmit></emit>"
+        f'<infModal versaoModal="3.00"><rodo><infANTT><RNTRC>12345678</RNTRC></infANTT>'
+        f"<veicTracao><placa>{placa}</placa><tara>9000</tara><condutor><xNome>{motorista[0]}</xNome><CPF>{motorista[1]}</CPF></condutor>"
+        f"<tpRod>03</tpRod><tpCar>02</tpCar><UF>PR</UF></veicTracao>{reb}</rodo></infModal>"
+        f"<infDoc><infMunDescarga><cMunDescarga>{dest_mun[2]}</cMunDescarga><xMunDescarga>{dest_mun[0]}</xMunDescarga>{docs}</infMunDescarga></infDoc>"
+        f"<tot><qCTe>{len(ctes)}</qCTe><vCarga>{carga:.2f}</vCarga><cUnid>01</cUnid><qCarga>{peso:.4f}</qCarga></tot></infMDFe>"
+    )
+    prot = f"<protMDFe versao=\"3.00\"><infProt><chMDFe>{ch}</chMDFe><cStat>100</cStat><nProt>9412600{numero:08d}</nProt></infProt></protMDFe>"
+    return f'<?xml version="1.0" encoding="UTF-8"?><mdfeProc xmlns="{NS_MDFE}" versao="3.00"><MDFe>{inf}</MDFe>{prot}</mdfeProc>'.encode()
 
 
-def gerar() -> tuple[dict[str, bytes], bytes]:
-    """Retorna ({nome_arquivo: xml}, planilha_xlsx)."""
+def xml_evento(tipo_doc: str, ch: str, tp: str, data: datetime, det: str = "") -> bytes:
+    ns, tag, raiz = (NS_CTE, "chCTe", "procEventoCTe") if tipo_doc == "CTe" else (NS_MDFE, "chMDFe", "procEventoMDFe")
+    return (f'<?xml version="1.0" encoding="UTF-8"?><{raiz} xmlns="{ns}" versao="4.00"><evento{tipo_doc}><infEvento Id="ID{tp}{ch}01">'
+            f"<cOrgao>41</cOrgao><tpAmb>1</tpAmb><CNPJ>{TRANSP[0]}</CNPJ><{tag}>{ch}</{tag}><dhEvento>{_dh(data)}</dhEvento>"
+            f"<tpEvento>{tp}</tpEvento><nSeqEvento>1</nSeqEvento><detEvento>{det}</detEvento></infEvento></evento{tipo_doc}>"
+            f"<retEvento{tipo_doc}><infEvento><cStat>135</cStat></infEvento></retEvento{tipo_doc}></{raiz}>").encode()
+
+
+def gerar() -> dict[str, bytes]:
+    rnd = random.Random(2026)
     arquivos: dict[str, bytes] = {}
+    n_cte, n_mdfe, n_nfe = 3001, 801, 1
+    # cada veículo tem um motorista titular; o reserva (último da lista) cobre folgas
+    titular = {p[0]: MOTORISTAS[i] for i, p in enumerate(PLACAS)}
+    cancelar_cte = {3010, 3077, 3150}
+    substituir_cte = 3042
+    mdfe_reemitir = 815
+    troca_motorista = 830
 
-    # --- NF-e dos embarcadores (cargas transportadas)
-    nfes = []
-    for i in range(20):
-        emit, dest = EMBARCADORES[i % 3], CLIENTES[i % 2]
-        numero, data = 5501 + i, INICIO + timedelta(days=i)
-        chave = montar_chave("41", data, emit[0], "55", 1, numero, 10000 + i)
-        itens = [("PRODUTO A", 10 + i, Decimal("152.40")), ("PRODUTO B", 4, Decimal("980.00"))]
-        nfes.append(chave)
-        numero_xml = None
-        if i == 9:
-            numero_xml = numero + 100  # XML editado: número não bate com a chave
-        if i == 10:
-            chave = chave[:43] + str((int(chave[43]) + 1) % 10)  # DV adulterado
-        arquivos[f"NFe{chave}.xml"] = xml_nfe(chave, numero, data, emit, dest, itens, numero_xml=numero_xml,
-                                             placa=PLACAS[i % 4], peso=Decimal(1200 + i * 35))
-    # mesma chave, conteúdo diferente (valor alterado)
-    original = arquivos[f"NFe{nfes[2]}.xml"]
-    arquivos[f"NFe{nfes[2]}_copia_alterada.xml"] = original.replace(b"<vNF>", b"<vNF>1").replace(b"</vNF>", b"</vNF>")
-
-    # --- CT-e da transportadora
-    ctes = []
-    for i in range(20):
-        numero, data = 1001 + i, INICIO + timedelta(days=i // 2)
-        rem, dest = EMBARCADORES[i % 3], CLIENTES[i % 2]
-        chave = montar_chave("41", data, TRANSPORTADORA[0], "57", 1, numero, 20000 + i)
-        frete = Decimal(1800 + i * 47)
-        comps = [("FRETE PESO", frete - Decimal("180.00")), ("PEDAGIO", Decimal("120.00")), ("GRIS", Decimal("60.00"))]
-        total = frete
-        if numero == 1007:
-            total = frete + Decimal("250.00")  # total maior que a soma dos componentes
-        refs = [nfes[i]]
-        if numero == 1019:
-            refs = [nfes[i], nfes[1]]  # NF-e 5502 já transportada no CT-e 1002
-        placa, peso = PLACAS[i % 4], Decimal(8000 + i * 150)
-        ctes.append((numero, chave, data, total, placa, peso))
-        arquivos[f"CTe{chave}.xml"] = xml_cte(chave, numero, data, rem, dest, comps, total, refs, placa, peso,
-                                             protocolo=(numero != 1005))
-
-    # --- planilha de controle de fretes (o "manual")
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Fretes Nov"
-    ws.append(["Controle de fretes - novembro/2026"])
-    ws.append([])
-    ws.append(["Data", "CT-e", "Série", "Chave de acesso", "Placa", "Peso (kg)", "Valor do frete", "Motorista"])
-    motoristas = ["JOAO", "MARIA", "PEDRO", "ANA"]
-    for k, (numero, chave, data, total, placa, peso) in enumerate(ctes):
-        if numero == 1015:
-            continue  # CT-e recebido e não lançado
-        valor, pl, ps, dt, ch = total, placa, peso, data, chave
-        if numero == 1003:
-            valor = total + Decimal("350.00")  # pago a maior
-        if numero == 1004:
-            pl = "XYZ9A87"  # placa errada
-        if numero == 1010:
-            dt = data + timedelta(days=3)
-        if numero == 1011:
-            ps = peso + Decimal("900")
-        if numero == 1013:
-            ch = _digitos_trocados(chave)  # erro de digitação
-        ws.append([dt, numero, 1, ch, pl, float(ps), float(valor), motoristas[k % 4]])
-        if numero == 1008:
-            ws.append([dt, numero, 1, ch, pl, float(ps), float(valor), motoristas[k % 4]])  # lançado 2x
-    ws.append([INICIO + timedelta(days=12), 1099, 1, None, "RTY7U89", 9100.0, 2450.0, "PEDRO"])  # sem XML
-    for row in ws.iter_rows(min_row=4, max_col=1):
-        for c in row:
-            c.number_format = "DD/MM/YYYY"
-    buf = io.BytesIO()
-    wb.save(buf)
-    return arquivos, buf.getvalue()
+    dia = INICIO
+    while dia < datetime(2026, 12, 1):
+        if dia.weekday() == 6:
+            dia += timedelta(days=1)
+            continue
+        for placa, reboque in PLACAS:
+            if rnd.random() < 0.45:
+                continue  # veículo parado ou em viagem longa
+            destino = rnd.choice(DESTINOS)
+            motorista = titular[placa] if rnd.random() > 0.12 else MOTORISTAS[-1]
+            saida = dia + timedelta(hours=rnd.randint(0, 6))
+            ctes = []
+            for _ in range(rnd.randint(1, 4)):
+                cliente = rnd.choice(CLIENTES)
+                peso = Decimal(rnd.randint(2500, 9000))
+                valor = (peso / 1000 * Decimal(str(destino[3])) * Decimal(rnd.randint(90, 115))).quantize(Decimal("0.01"))
+                nfe = f"41{saida:%y%m}{cliente[0]}55001{n_nfe:09d}1{n_nfe:08d}"
+                nfe += str(dv_chave(nfe))
+                n_nfe += 1
+                ch = chave("57", saida, 1, n_cte, 10000 + n_cte)
+                toma4 = CLIENTES[3] if cliente is CLIENTES[1] and rnd.random() < 0.3 else None
+                arquivos[f"CTe{ch}.xml"] = xml_cte(ch, n_cte, saida, cliente, destino, rnd.choice(DESTINATARIOS),
+                                                  valor, peso, rnd.choice(PRODUTOS), nfe, toma4=toma4)
+                if n_cte in cancelar_cte:
+                    arquivos[f"CTe{ch}_canc.xml"] = xml_evento("CTe", ch, "110111", saida + timedelta(hours=2),
+                                                              "<evCancCTe><descEvento>Cancelamento</descEvento></evCancCTe>")
+                elif n_cte == substituir_cte:
+                    n_cte += 1
+                    ch_sub = chave("57", saida + timedelta(days=2), 1, n_cte, 10000 + n_cte)
+                    valor_sub = valor - Decimal("150.00")
+                    arquivos[f"CTe{ch_sub}.xml"] = xml_cte(ch_sub, n_cte, saida + timedelta(days=2), cliente, destino,
+                                                          DESTINATARIOS[0], valor_sub, peso, "DIVERSOS", nfe, tipo="3", ref=ch)
+                    ch, valor = ch_sub, valor_sub  # o manifesto não muda; o substituto herda a viagem
+                    ctes.append((chave("57", saida, 1, n_cte - 1, 10000 + n_cte - 1), valor, peso))
+                if n_cte not in cancelar_cte:
+                    ctes.append((ch, valor, peso))
+                n_cte += 1
+            if not ctes:
+                continue
+            if rnd.random() < 0.04:  # carga fracionada sem manifesto
+                continue
+            ch_m = chave("58", saida, 1, n_mdfe, 50000 + n_mdfe)
+            arquivos[f"MDFe{ch_m}.xml"] = xml_mdfe(ch_m, n_mdfe, saida, placa, reboque, motorista, destino, ctes)
+            if n_mdfe == mdfe_reemitir:
+                arquivos[f"MDFe{ch_m}_canc.xml"] = xml_evento("MDFe", ch_m, "110111", saida + timedelta(minutes=40),
+                                                             "<evCancMDFe><descEvento>Cancelamento</descEvento></evCancMDFe>")
+                n_mdfe += 1
+                ch_m = chave("58", saida + timedelta(hours=1), 1, n_mdfe, 50000 + n_mdfe)
+                arquivos[f"MDFe{ch_m}.xml"] = xml_mdfe(ch_m, n_mdfe, saida + timedelta(hours=1), placa, reboque,
+                                                      motorista, destino, ctes)
+            if n_mdfe == troca_motorista:
+                novo = MOTORISTAS[-1] if motorista != MOTORISTAS[-1] else MOTORISTAS[0]
+                arquivos[f"MDFe{ch_m}_condutor.xml"] = xml_evento(
+                    "MDFe", ch_m, "110114", saida + timedelta(hours=5),
+                    f"<evIncCondutorMDFe><descEvento>Inclusao Condutor</descEvento><condutor><xNome>{novo[0]}</xNome>"
+                    f"<CPF>{novo[1]}</CPF></condutor></evIncCondutorMDFe>")
+            if saida < datetime(2026, 11, 28):
+                arquivos[f"MDFe{ch_m}_enc.xml"] = xml_evento(
+                    "MDFe", ch_m, "110112", saida + timedelta(days=1),
+                    f"<evEncMDFe><descEvento>Encerramento</descEvento><dtEnc>{(saida + timedelta(days=1)):%Y-%m-%d}</dtEnc></evEncMDFe>")
+            n_mdfe += 1
+        dia += timedelta(days=1)
+    return arquivos
 
 
 def zip_xmls(arquivos: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for nome, conteudo in arquivos.items():
-            zf.writestr(f"xmls/{nome}", conteudo)
-        primeiro = next(iter(arquivos))
-        zf.writestr(f"xmls/reenviado/{primeiro}", arquivos[primeiro])  # arquivo idêntico enviado de novo
+            pasta = "eventos" if "_" in nome else ("mdfe" if nome.startswith("MDFe") else "cte")
+            zf.writestr(f"xmls/{pasta}/{nome}", conteudo)
     return buf.getvalue()

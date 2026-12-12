@@ -1,124 +1,122 @@
-"""Geração dos relatórios em Excel."""
+"""Relatório de faturamento em Excel, respeitando os filtros aplicados na tela."""
 
 import io
-from collections import Counter
 from datetime import datetime
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from sqlalchemy.orm import Session
 
-from .auditoria import CATALOGO
-from .models import Documento, Inconsistencia, Registro
+from . import analise
+from .analise import Filtros
 
 _CAB = PatternFill("solid", fgColor="1F3A5F")
-_SEV = {"alta": "F8D7DA", "media": "FFF3CD", "baixa": "E2E3E5"}
-_SEV_LABEL = {"alta": "Alta", "media": "Média", "baixa": "Baixa"}
-_CAT_LABEL = {"duplicidade": "Duplicidade", "documento": "Documento", "conciliacao": "Conciliação"}
+MOEDA = '"R$" #,##0.00'
+PCT = "0.0%"
+KG = '#,##0" kg"'
+
+_ABAS = [
+    ("placa", "Por placa", "Placa"),
+    ("motorista", "Por motorista", "Motorista"),
+    ("rota", "Por rota", "Rota"),
+    ("tomador", "Por cliente", "Cliente (tomador)"),
+    ("mes", "Por mês", "Mês"),
+    ("dia", "Por dia", "Dia"),
+]
 
 
-def _tabela(ws, cabecalho: list[str], linhas: list[list], larguras: list[int]):
-    ws.append(cabecalho)
-    for cel in ws[1]:
-        cel.font = Font(bold=True, color="FFFFFF")
-        cel.fill = _CAB
-        cel.alignment = Alignment(vertical="center", wrap_text=True)
-    for linha in linhas:
-        ws.append(linha)
-    for i, w in enumerate(larguras, start=1):
+def _cabecalho(ws, colunas: list[tuple[str, int]]):
+    ws.append([c for c, _ in colunas])
+    for i, (_, w) in enumerate(colunas, start=1):
+        cel = ws.cell(1, i)
+        cel.font, cel.fill = Font(bold=True, color="FFFFFF"), _CAB
+        cel.alignment = Alignment(vertical="center")
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
-    if linhas:
+
+
+def _formatar(ws, formatos: dict[int, str]):
+    for linha in ws.iter_rows(min_row=2):
+        for col, fmt in formatos.items():
+            linha[col - 1].number_format = fmt
+    if ws.max_row > 1:
         ws.auto_filter.ref = ws.dimensions
 
 
-def _xlsx(wb: Workbook) -> bytes:
+def _descricao_filtros(f: Filtros) -> str:
+    partes = []
+    if f.inicio or f.fim:
+        partes.append(f"período {f.inicio or '…'} a {f.fim or '…'}")
+    for rotulo, v in (("placa", f.placa), ("motorista", f.motorista), ("cliente", f.tomador), ("rota", f.rota),
+                      ("UF origem", f.uf_origem), ("UF destino", f.uf_destino), ("emitente", f.emitente)):
+        if v:
+            partes.append(f"{rotulo} {v}")
+    return "; ".join(partes) or "nenhum (todos os CT-e válidos)"
+
+
+def relatorio(db: Session, f: Filtros) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resumo"
+    r = analise.resumo(db, f)
+    ws.append(["Relatório de faturamento (CT-e / MDF-e)"])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.append([f"Gerado em {datetime.now():%d/%m/%Y %H:%M}"])
+    ws.append([f"Filtros: {_descricao_filtros(f)}"])
+    ws.append([])
+    itens = [
+        ("Faturamento (soma do vTPrest dos CT-e válidos)", r["faturamento"], MOEDA),
+        ("CT-e válidos", r["ctes"], "0"),
+        ("Viagens (MDF-e com CT-e no filtro)", r["viagens"], "0"),
+        ("Ticket médio por CT-e", r["ticket_medio_cte"], MOEDA),
+        ("Faturamento médio por viagem", r["media_por_viagem"], MOEDA),
+        ("Peso transportado", r["peso_kg"], KG),
+        ("Frete por tonelada", r["frete_por_tonelada"], MOEDA),
+        ("ICMS destacado", r["icms"], MOEDA),
+        ("Faturamento sem MDF-e (sem placa/motorista)", r["sem_viagem"]["faturamento"], MOEDA),
+    ]
+    for rotulo, valor, fmt in itens:
+        ws.append([rotulo, valor])
+        ws.cell(ws.max_row, 2).number_format = fmt
+    if r["fora_do_faturamento"]:
+        ws.append([])
+        ws.append(["Fora do faturamento", "CT-e", "Valor"])
+        for x in r["fora_do_faturamento"]:
+            ws.append([x["situacao"], x["ctes"], x["valor"]])
+            ws.cell(ws.max_row, 3).number_format = MOEDA
+    ws.column_dimensions["A"].width = 52
+    ws.column_dimensions["B"].width = 20
+    ws.column_dimensions["C"].width = 16
+
+    for dim, titulo, rotulo in _ABAS:
+        aba = wb.create_sheet(titulo)
+        _cabecalho(aba, [(rotulo, 42), ("Faturamento", 16), ("Participação", 13), ("CT-e", 8), ("Viagens", 9),
+                         ("Ticket médio", 14), ("Média por viagem", 16), ("Peso", 14)])
+        for l in analise.agrupar(db, dim, f, limite=100000):
+            aba.append([l["rotulo"], l["faturamento"], l["participacao"], l["ctes"], l["viagens"], l["ticket_medio"],
+                        l["media_por_viagem"], l["peso_kg"]])
+        _formatar(aba, {2: MOEDA, 3: PCT, 6: MOEDA, 7: MOEDA, 8: KG})
+
+    aba = wb.create_sheet("Viagens")
+    _cabecalho(aba, [("MDF-e", 9), ("Emissão", 17), ("Placa", 10), ("Reboques", 16), ("Motorista", 28), ("Rota", 44),
+                     ("Faturamento", 15), ("CT-e", 7), ("Peso", 13), ("Valor da carga", 16), ("Encerrado", 10)])
+    for v in analise.viagens(db, f):
+        aba.append([v["numero"], datetime.fromisoformat(v["emissao"]) if v["emissao"] else None, v["placa"],
+                    ", ".join(v["reboques"]), v["motorista_nome"], v["rota"], v["faturamento"], v["ctes"],
+                    v["peso_kg"], v["valor_carga"], "sim" if v["encerrado"] else "não"])
+    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 7: MOEDA, 9: KG, 10: MOEDA})
+
+    aba = wb.create_sheet("CT-e")
+    _cabecalho(aba, [("Número", 9), ("Emissão", 17), ("Chave", 48), ("Tomador", 32), ("Remetente", 30),
+                     ("Destinatário", 30), ("Rota", 44), ("Placa", 10), ("Motorista", 28), ("Valor", 14),
+                     ("ICMS", 12), ("Peso", 13), ("Produto", 22)])
+    for c in db.scalars(analise.ctes(db, f)):
+        aba.append([c.numero, c.emissao, c.chave, c.tomador_nome, c.remetente_nome, c.destinatario_nome, c.rota,
+                    c.placa, c.motorista_nome, float(c.valor_prestacao or 0), float(c.valor_icms or 0),
+                    float(c.peso_kg) if c.peso_kg is not None else None, c.produto])
+    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 10: MOEDA, 11: MOEDA, 12: KG})
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
-
-
-def relatorio_inconsistencias(itens: list[Inconsistencia]) -> bytes:
-    wb = Workbook()
-    resumo = wb.active
-    resumo.title = "Resumo"
-    resumo.append(["Relatório de inconsistências"])
-    resumo["A1"].font = Font(bold=True, size=14)
-    resumo.append([f"Gerado em {datetime.now():%d/%m/%Y %H:%M}"])
-    resumo.append([])
-    por_codigo = Counter(i.codigo for i in itens)
-    linhas = []
-    for codigo, (cat, sev, titulo, acao) in CATALOGO.items():
-        if por_codigo.get(codigo):
-            linhas.append([_SEV_LABEL[sev], _CAT_LABEL[cat], codigo, titulo, por_codigo[codigo], acao])
-    linhas.sort(key=lambda l: (["Alta", "Média", "Baixa"].index(l[0]), -l[4]))
-    resumo.append(["Severidade", "Categoria", "Código", "Problema", "Ocorrências", "O que fazer"])
-    for cel in resumo[4]:
-        cel.font = Font(bold=True, color="FFFFFF")
-        cel.fill = _CAB
-    for l in linhas:
-        resumo.append(l)
-        resumo.cell(resumo.max_row, 1).fill = PatternFill("solid", fgColor=_SEV[{"Alta": "alta", "Média": "media", "Baixa": "baixa"}[l[0]]])
-    resumo.append([])
-    resumo.append(["Total", "", "", "", len(itens)])
-    resumo.cell(resumo.max_row, 1).font = Font(bold=True)
-    for col, w in zip("ABCDEF", (12, 14, 26, 50, 12, 70)):
-        resumo.column_dimensions[col].width = w
-
-    ws = wb.create_sheet("Inconsistências")
-    linhas = []
-    ordem = {"alta": 0, "media": 1, "baixa": 2}
-    for i in sorted(itens, key=lambda x: (ordem[x.severidade], x.codigo, x.id)):
-        d, r = i.documento, i.registro
-        linhas.append([
-            _SEV_LABEL[i.severidade], _CAT_LABEL[i.categoria], i.codigo, CATALOGO[i.codigo][2], i.descricao,
-            d.tipo if d else None, d.numero if d else (r.numero if r else None),
-            d.chave if d else (r.chave if r else None),
-            d.emitente_nome if d else None, d.data_emissao if d else (r.data if r else None),
-            i.valor_documento, i.valor_registro,
-            d.arquivo_nome if d else None, f"{r.planilha} / {r.aba or ''} L{r.linha}" if r else None,
-        ])
-    _tabela(ws, ["Severidade", "Categoria", "Código", "Problema", "Detalhe", "Tipo", "Número", "Chave",
-                 "Emitente", "Data", "Valor no documento", "Valor na planilha", "Arquivo XML", "Origem planilha"],
-            linhas, [11, 13, 22, 38, 70, 7, 10, 48, 30, 12, 18, 18, 30, 30])
-    for n in range(2, ws.max_row + 1):
-        sev = ws.cell(n, 1).value
-        ws.cell(n, 1).fill = PatternFill("solid", fgColor=_SEV[{"Alta": "alta", "Média": "media", "Baixa": "baixa"}[sev]])
-        ws.cell(n, 10).number_format = "DD/MM/YYYY"
-    return _xlsx(wb)
-
-
-def relatorio_documentos(docs: list[Documento], pendencias: Counter) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Documentos"
-    linhas = [[
-        d.tipo, d.numero, d.serie, d.chave, d.data_emissao, d.emitente_cnpj, d.emitente_nome,
-        d.destinatario_cnpj, d.destinatario_nome, d.cfop, float(d.valor_total) if d.valor_total is not None else None,
-        float(d.valor_icms) if d.valor_icms is not None else None, d.placa,
-        float(d.peso_kg) if d.peso_kg is not None else None, d.municipio_origem, d.municipio_destino,
-        d.status_sefaz, ", ".join(d.chaves_referenciadas or []), pendencias.get(d.id, 0), d.arquivo_nome,
-    ] for d in docs]
-    _tabela(ws, ["Tipo", "Número", "Série", "Chave", "Emissão", "CNPJ emitente", "Emitente", "CNPJ destinatário",
-                 "Destinatário", "CFOP", "Valor total", "ICMS", "Placa", "Peso (kg)", "Origem", "Destino",
-                 "Status SEFAZ", "NF-e transportadas", "Inconsistências", "Arquivo"],
-            linhas, [6, 10, 6, 48, 12, 17, 30, 17, 30, 7, 14, 12, 10, 11, 18, 18, 8, 48, 8, 30])
-    for n in range(2, ws.max_row + 1):
-        ws.cell(n, 5).number_format = "DD/MM/YYYY"
-        ws.cell(n, 11).number_format = ws.cell(n, 12).number_format = '"R$" #,##0.00'
-    return _xlsx(wb)
-
-
-def relatorio_registros(regs: list[Registro], pendencias: Counter) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Planilha conferida"
-    linhas = [[r.planilha, r.aba, r.linha, r.chave, r.numero, r.serie, r.data, r.emitente_cnpj,
-               float(r.valor) if r.valor is not None else None, r.placa,
-               float(r.peso_kg) if r.peso_kg is not None else None, pendencias.get(r.id, 0)] for r in regs]
-    _tabela(ws, ["Planilha", "Aba", "Linha", "Chave", "Número", "Série", "Data", "CNPJ", "Valor", "Placa",
-                 "Peso (kg)", "Inconsistências"], linhas, [25, 14, 7, 48, 10, 6, 12, 17, 14, 10, 11, 8])
-    for n in range(2, ws.max_row + 1):
-        ws.cell(n, 7).number_format = "DD/MM/YYYY"
-        ws.cell(n, 9).number_format = '"R$" #,##0.00'
-    return _xlsx(wb)

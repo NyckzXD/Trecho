@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { SEVERIDADE, type Severidade } from "./api";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -17,10 +16,6 @@ export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   }, deps);
   useEffect(recarregar, [recarregar]);
   return { dados, erro, carregando, recarregar };
-}
-
-export function SevBadge({ s }: { s: Severidade }) {
-  return <span className={`badge sev-${s}`}>{SEVERIDADE[s]}</span>;
 }
 
 export function Cabecalho({ titulo, sub, acoes }: { titulo: string; sub?: ReactNode; acoes?: ReactNode }) {
@@ -91,6 +86,16 @@ export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean
         </div>
         <div className="gaveta-corpo">{children}</div>
       </aside>
+    </div>
+  );
+}
+
+export function Kpi({ rotulo, valor, detalhe, destaque }: { rotulo: string; valor: ReactNode; detalhe?: ReactNode; destaque?: boolean }) {
+  return (
+    <div className={`kpi ${destaque ? "kpi-destaque" : ""}`}>
+      <span className="kpi-rotulo">{rotulo}</span>
+      <strong>{valor}</strong>
+      {detalhe && <span className="kpi-det">{detalhe}</span>}
     </div>
   );
 }

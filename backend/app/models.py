@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
 
@@ -11,93 +11,117 @@ Peso = Numeric(15, 3)
 
 
 class Importacao(Base):
-    """Um lote de arquivos enviado de uma vez (XMLs ou uma planilha)."""
-
     __tablename__ = "importacoes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tipo: Mapped[str] = mapped_column(String(20))  # xml | planilha
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     arquivos: Mapped[int] = mapped_column(Integer, default=0)
-    importados: Mapped[int] = mapped_column(Integer, default=0)
+    ctes: Mapped[int] = mapped_column(Integer, default=0)
+    mdfes: Mapped[int] = mapped_column(Integer, default=0)
+    eventos: Mapped[int] = mapped_column(Integer, default=0)
     ignorados: Mapped[int] = mapped_column(Integer, default=0)
     erros: Mapped[int] = mapped_column(Integer, default=0)
     mensagens: Mapped[list] = mapped_column(JSON, default=list)
-    nome_planilha: Mapped[str | None] = mapped_column(String(255))
 
 
-class Documento(Base):
-    """NF-e (modelo 55) ou CT-e (modelo 57) lido de um XML."""
+class Mdfe(Base):
+    """Manifesto: representa uma viagem (veículo + motorista + CT-e transportados)."""
 
-    __tablename__ = "documentos"
+    __tablename__ = "mdfes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     importacao_id: Mapped[int] = mapped_column(ForeignKey("importacoes.id", ondelete="CASCADE"), index=True)
-    tipo: Mapped[str] = mapped_column(String(10))  # NFe | CTe
-    chave: Mapped[str] = mapped_column(String(44), index=True)
-    modelo: Mapped[str | None] = mapped_column(String(2))
-    numero: Mapped[str | None] = mapped_column(String(9), index=True)
+    chave: Mapped[str] = mapped_column(String(44), unique=True)
+    numero: Mapped[str | None] = mapped_column(String(9))
     serie: Mapped[str | None] = mapped_column(String(3))
-    data_emissao: Mapped[date | None] = mapped_column(Date)
-    emitente_cnpj: Mapped[str | None] = mapped_column(String(14), index=True)
+    emissao: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    inicio_viagem: Mapped[datetime | None] = mapped_column(DateTime)
+    uf_inicio: Mapped[str | None] = mapped_column(String(2))
+    uf_fim: Mapped[str | None] = mapped_column(String(2))
+    emitente_cnpj: Mapped[str | None] = mapped_column(String(14))
     emitente_nome: Mapped[str | None] = mapped_column(String(255))
-    destinatario_cnpj: Mapped[str | None] = mapped_column(String(14))
-    destinatario_nome: Mapped[str | None] = mapped_column(String(255))
-    cfop: Mapped[str | None] = mapped_column(String(4))
-    valor_total: Mapped[Decimal | None] = mapped_column(Dinheiro)
-    valor_itens: Mapped[Decimal | None] = mapped_column(Dinheiro)  # soma dos itens/componentes
-    valor_produtos: Mapped[Decimal | None] = mapped_column(Dinheiro)  # NF-e: ICMSTot/vProd declarado
-    valor_icms: Mapped[Decimal | None] = mapped_column(Dinheiro)
-    placa: Mapped[str | None] = mapped_column(String(10))
+    municipios_carregamento: Mapped[list] = mapped_column(JSON, default=list)
+    municipios_descarga: Mapped[list] = mapped_column(JSON, default=list)
+    ufs_percurso: Mapped[list] = mapped_column(JSON, default=list)
+    placa: Mapped[str | None] = mapped_column(String(10), index=True)
+    reboques: Mapped[list] = mapped_column(JSON, default=list)
+    condutores: Mapped[list] = mapped_column(JSON, default=list)
+    chaves_cte: Mapped[list] = mapped_column(JSON, default=list)
+    qtd_cte: Mapped[int | None] = mapped_column(Integer)
+    qtd_nfe: Mapped[int | None] = mapped_column(Integer)
+    valor_carga: Mapped[Decimal | None] = mapped_column(Dinheiro)
     peso_kg: Mapped[Decimal | None] = mapped_column(Peso)
-    municipio_origem: Mapped[str | None] = mapped_column(String(100))
-    municipio_destino: Mapped[str | None] = mapped_column(String(100))
-    status_sefaz: Mapped[str | None] = mapped_column(String(3))  # cStat do protocolo
+    status_sefaz: Mapped[str | None] = mapped_column(String(3))
     protocolo: Mapped[str | None] = mapped_column(String(20))
-    chaves_referenciadas: Mapped[list] = mapped_column(JSON, default=list)  # NF-e transportadas (CT-e)
     arquivo_nome: Mapped[str] = mapped_column(String(255))
     arquivo_hash: Mapped[str] = mapped_column(String(64), index=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # preenchidos pelo vínculo
+    situacao: Mapped[str] = mapped_column(String(20), default="autorizado", index=True)  # autorizado|cancelado|nao_autorizado
+    encerrado: Mapped[bool] = mapped_column(Boolean, default=False)
+    motorista_nome: Mapped[str | None] = mapped_column(String(255))
+    motorista_cpf: Mapped[str | None] = mapped_column(String(11))
 
-    inconsistencias: Mapped[list["Inconsistencia"]] = relationship(back_populates="documento")
 
-
-class Registro(Base):
-    """Uma linha de planilha de controle (o que a operação diz que aconteceu)."""
-
-    __tablename__ = "registros"
+class Cte(Base):
+    __tablename__ = "ctes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     importacao_id: Mapped[int] = mapped_column(ForeignKey("importacoes.id", ondelete="CASCADE"), index=True)
-    planilha: Mapped[str] = mapped_column(String(255))
-    aba: Mapped[str | None] = mapped_column(String(100))
-    linha: Mapped[int] = mapped_column(Integer)
-    chave: Mapped[str | None] = mapped_column(String(44), index=True)
-    numero: Mapped[str | None] = mapped_column(String(9), index=True)
+    chave: Mapped[str] = mapped_column(String(44), unique=True)
+    numero: Mapped[str | None] = mapped_column(String(9))
     serie: Mapped[str | None] = mapped_column(String(3))
-    data: Mapped[date | None] = mapped_column(Date)
-    emitente_cnpj: Mapped[str | None] = mapped_column(String(14))
-    valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
-    placa: Mapped[str | None] = mapped_column(String(10))
+    emissao: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    tipo_cte: Mapped[str | None] = mapped_column(String(1))
+    modal: Mapped[str | None] = mapped_column(String(2))
+    cfop: Mapped[str | None] = mapped_column(String(4))
+    natureza: Mapped[str | None] = mapped_column(String(100))
+    emitente_cnpj: Mapped[str | None] = mapped_column(String(14), index=True)
+    emitente_nome: Mapped[str | None] = mapped_column(String(255))
+    remetente_doc: Mapped[str | None] = mapped_column(String(14))
+    remetente_nome: Mapped[str | None] = mapped_column(String(255))
+    destinatario_doc: Mapped[str | None] = mapped_column(String(14))
+    destinatario_nome: Mapped[str | None] = mapped_column(String(255))
+    tomador_doc: Mapped[str | None] = mapped_column(String(14), index=True)
+    tomador_nome: Mapped[str | None] = mapped_column(String(255))
+    mun_inicio: Mapped[str | None] = mapped_column(String(100))
+    uf_inicio: Mapped[str | None] = mapped_column(String(2))
+    mun_fim: Mapped[str | None] = mapped_column(String(100))
+    uf_fim: Mapped[str | None] = mapped_column(String(2))
+    rota: Mapped[str | None] = mapped_column(String(220), index=True)  # "Cidade/UF → Cidade/UF"
+    valor_prestacao: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    valor_receber: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    valor_icms: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    valor_carga: Mapped[Decimal | None] = mapped_column(Dinheiro)
     peso_kg: Mapped[Decimal | None] = mapped_column(Peso)
-    dados_originais: Mapped[dict] = mapped_column(JSON, default=dict)
+    produto: Mapped[str | None] = mapped_column(String(120))
+    placa_xml: Mapped[str | None] = mapped_column(String(10))
+    motorista_nome_xml: Mapped[str | None] = mapped_column(String(255))
+    motorista_cpf_xml: Mapped[str | None] = mapped_column(String(11))
+    componentes: Mapped[dict] = mapped_column(JSON, default=dict)
+    chaves_nfe: Mapped[list] = mapped_column(JSON, default=list)
+    chave_referenciada: Mapped[str | None] = mapped_column(String(44))
+    status_sefaz: Mapped[str | None] = mapped_column(String(3))
+    protocolo: Mapped[str | None] = mapped_column(String(20))
+    arquivo_nome: Mapped[str] = mapped_column(String(255))
+    arquivo_hash: Mapped[str] = mapped_column(String(64), index=True)
+    # preenchidos pelo vínculo (o que as análises usam)
+    situacao: Mapped[str] = mapped_column(String(20), default="valido", index=True)
+    mdfe_id: Mapped[int | None] = mapped_column(ForeignKey("mdfes.id", ondelete="SET NULL"), index=True)
+    placa: Mapped[str | None] = mapped_column(String(10), index=True)
+    motorista_nome: Mapped[str | None] = mapped_column(String(255))
+    motorista_chave: Mapped[str | None] = mapped_column(String(255), index=True)  # CPF, ou nome se não houver CPF
 
-    inconsistencias: Mapped[list["Inconsistencia"]] = relationship(back_populates="registro")
 
-
-class Inconsistencia(Base):
-    __tablename__ = "inconsistencias"
+class Evento(Base):
+    __tablename__ = "eventos"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    codigo: Mapped[str] = mapped_column(String(40), index=True)
-    categoria: Mapped[str] = mapped_column(String(20), index=True)  # duplicidade | documento | conciliacao
-    severidade: Mapped[str] = mapped_column(String(10), index=True)  # alta | media | baixa
-    descricao: Mapped[str] = mapped_column(Text)
-    documento_id: Mapped[int | None] = mapped_column(ForeignKey("documentos.id", ondelete="CASCADE"), index=True)
-    registro_id: Mapped[int | None] = mapped_column(ForeignKey("registros.id", ondelete="CASCADE"), index=True)
-    valor_documento: Mapped[str | None] = mapped_column(String(100))
-    valor_registro: Mapped[str | None] = mapped_column(String(100))
-    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-
-    documento: Mapped[Documento | None] = relationship(back_populates="inconsistencias")
-    registro: Mapped[Registro | None] = relationship(back_populates="inconsistencias")
+    importacao_id: Mapped[int] = mapped_column(ForeignKey("importacoes.id", ondelete="CASCADE"), index=True)
+    chave_documento: Mapped[str] = mapped_column(String(44), index=True)
+    tipo_documento: Mapped[str] = mapped_column(String(5))
+    tipo_evento: Mapped[str] = mapped_column(String(6))
+    data: Mapped[datetime | None] = mapped_column(DateTime)
+    detalhes: Mapped[dict] = mapped_column(JSON, default=dict)
+    status_sefaz: Mapped[str | None] = mapped_column(String(3))
+    arquivo_nome: Mapped[str] = mapped_column(String(255))
+    arquivo_hash: Mapped[str] = mapped_column(String(64), index=True)

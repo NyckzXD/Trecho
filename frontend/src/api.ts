@@ -1,104 +1,141 @@
-export type Severidade = "alta" | "media" | "baixa";
-export type Categoria = "duplicidade" | "documento" | "conciliacao";
-
-export interface Resumo {
-  documentos: number;
-  por_tipo: Record<string, number>;
-  valor_por_tipo: Record<string, number>;
-  registros: number;
-  importacoes: number;
-  inconsistencias: number;
-  por_severidade: Partial<Record<Severidade, number>>;
-  por_categoria: Partial<Record<Categoria, number>>;
-  por_codigo: { codigo: string; titulo: string; severidade: Severidade; total: number }[];
+export interface Filtros {
+  inicio?: string;
+  fim?: string;
+  placa?: string;
+  motorista?: string;
+  tomador?: string;
+  rota?: string;
+  uf_origem?: string;
+  uf_destino?: string;
+  emitente?: string;
 }
 
-export interface Documento {
+export type Dimensao = "placa" | "motorista" | "rota" | "tomador" | "uf_destino" | "uf_origem" | "emitente" | "dia" | "mes" | "viagem";
+
+export interface Resumo {
+  faturamento: number;
+  ctes: number;
+  viagens: number;
+  peso_kg: number;
+  icms: number;
+  valor_carga: number;
+  placas: number;
+  motoristas: number;
+  clientes: number;
+  ticket_medio_cte: number;
+  media_por_viagem: number;
+  frete_por_tonelada: number;
+  periodo: { inicio: string | null; fim: string | null };
+  sem_viagem: { ctes: number; faturamento: number };
+  fora_do_faturamento: { situacao: string; ctes: number; valor: number }[];
+}
+
+export interface Grupo {
+  chave: string;
+  rotulo: string;
+  faturamento: number;
+  ctes: number;
+  viagens: number;
+  peso_kg: number;
+  ticket_medio: number;
+  media_por_viagem: number | null;
+  participacao: number;
+  primeira: string | null;
+  ultima: string | null;
+}
+
+export interface Viagem {
   id: number;
-  tipo: "NFe" | "CTe";
   chave: string;
   numero: string | null;
   serie: string | null;
-  data_emissao: string | null;
-  emitente_cnpj: string | null;
-  emitente_nome: string | null;
-  destinatario_cnpj: string | null;
-  destinatario_nome: string | null;
-  cfop: string | null;
-  valor_total: number | null;
-  valor_itens: number | null;
-  valor_icms: number | null;
+  emissao: string | null;
+  inicio_viagem: string | null;
   placa: string | null;
-  peso_kg: number | null;
-  municipio_origem: string | null;
-  municipio_destino: string | null;
-  status_sefaz: string | null;
-  protocolo: string | null;
-  chaves_referenciadas: string[];
+  reboques: string[];
+  motorista_nome: string | null;
+  motorista_cpf: string | null;
+  condutores: { nome: string | null; cpf: string | null }[];
+  rota: string;
+  uf_inicio: string | null;
+  uf_fim: string | null;
+  ufs_percurso: string[];
+  municipios_carregamento: string[];
+  municipios_descarga: string[];
+  faturamento: number;
+  ctes: number;
+  ctes_declarados: number | null;
+  peso_kg: number;
+  valor_carga: number;
+  situacao: string;
+  encerrado: boolean;
+  emitente_nome: string | null;
   arquivo_nome: string;
-  inconsistencias: number;
 }
 
-export interface Registro {
+export interface Cte {
   id: number;
-  planilha: string;
-  aba: string | null;
-  linha: number;
-  chave: string | null;
+  chave: string;
   numero: string | null;
   serie: string | null;
-  data: string | null;
-  emitente_cnpj: string | null;
-  valor: number | null;
-  placa: string | null;
+  emissao: string | null;
+  tipo_cte: string | null;
+  cfop: string | null;
+  emitente_nome: string | null;
+  remetente_nome: string | null;
+  destinatario_nome: string | null;
+  tomador_nome: string | null;
+  tomador_doc: string | null;
+  rota: string | null;
+  valor_prestacao: number;
+  valor_icms: number;
+  valor_carga: number;
   peso_kg: number | null;
-  dados_originais: Record<string, unknown>;
-  inconsistencias: number;
+  produto: string | null;
+  componentes: Record<string, string>;
+  chaves_nfe: string[];
+  placa: string | null;
+  motorista_nome: string | null;
+  mdfe_id: number | null;
+  situacao: string;
+  arquivo_nome: string;
 }
 
-export interface Inconsistencia {
-  id: number;
-  codigo: string;
-  categoria: Categoria;
-  severidade: Severidade;
-  titulo: string;
-  acao_sugerida: string;
-  descricao: string;
-  valor_documento: string | null;
-  valor_registro: string | null;
-  documento: { id: number; tipo: string; numero: string | null; serie: string | null; chave: string; emitente_nome: string | null; arquivo_nome: string } | null;
-  registro: { id: number; planilha: string; aba: string | null; linha: number } | null;
-}
-
-export interface DocumentoDetalhe extends Documento {
-  lista_inconsistencias: Inconsistencia[];
-  registros_vinculados: Registro[];
+export interface ViagemDetalhe extends Viagem {
+  lista_ctes: Cte[];
+  ctes_nao_importados: string[];
 }
 
 export interface Importacao {
   id: number;
-  tipo: "xml" | "planilha";
   criado_em: string | null;
   arquivos: number;
-  importados: number;
+  ctes: number;
+  mdfes: number;
+  eventos: number;
   ignorados: number;
   erros: number;
   mensagens: string[];
-  nome_planilha: string | null;
 }
 
-export interface CatalogoItem {
-  codigo: string;
-  categoria: Categoria;
-  severidade: Severidade;
-  titulo: string;
-  acao_sugerida: string;
+export interface Opcoes {
+  placas: string[];
+  motoristas: { chave: string; nome: string }[];
+  tomadores: { chave: string; nome: string }[];
+  rotas: string[];
+  ufs_origem: string[];
+  ufs_destino: string[];
+  emitentes: { chave: string; nome: string }[];
+  periodo: { inicio: string | null; fim: string | null };
 }
 
 export interface Pagina<T> {
   total: number;
+  faturamento: number;
   itens: T[];
 }
+
+type Params = Record<string, string | number | boolean | undefined | null>;
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -108,14 +145,14 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
       const corpo = await r.json();
       if (corpo?.detail) msg = typeof corpo.detail === "string" ? corpo.detail : JSON.stringify(corpo.detail);
     } catch {
-      /* resposta sem JSON */
+      /* sem JSON */
     }
     throw new Error(msg);
   }
   return r.json() as Promise<T>;
 }
 
-export function qs(params: Record<string, string | number | boolean | undefined | null>): string {
+export function qs(params: Params): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "" && v !== false) p.set(k, String(v));
   const s = p.toString();
@@ -123,44 +160,66 @@ export function qs(params: Record<string, string | number | boolean | undefined 
 }
 
 export const api = {
-  resumo: () => req<Resumo>("/api/resumo"),
-  catalogo: () => req<CatalogoItem[]>("/api/catalogo"),
+  opcoes: () => req<Opcoes>("/api/opcoes"),
+  resumo: (f: Filtros) => req<Resumo>(`/api/resumo${qs({ ...f })}`),
+  agrupado: (d: Dimensao, f: Filtros, extra: Params = {}) => req<Grupo[]>(`/api/agrupado/${d}${qs({ ...f, ...extra })}`),
+  viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem>>(`/api/viagens${qs({ ...f, ...extra })}`),
+  viagem: (id: number) => req<ViagemDetalhe>(`/api/viagens/${id}`),
+  ctes: (f: Filtros, extra: Params = {}) => req<Pagina<Cte>>(`/api/ctes${qs({ ...f, ...extra })}`),
   importacoes: () => req<Importacao[]>("/api/importacoes"),
   excluirImportacao: (id: number) => req(`/api/importacoes/${id}`, { method: "DELETE" }),
-  documentos: (p: Record<string, string | number | boolean | undefined>) => req<Pagina<Documento>>(`/api/documentos${qs(p)}`),
-  documento: (id: number) => req<DocumentoDetalhe>(`/api/documentos/${id}`),
-  registros: (p: Record<string, string | number | boolean | undefined>) => req<Pagina<Registro>>(`/api/registros${qs(p)}`),
-  inconsistencias: (p: Record<string, string | number | undefined>) => req<Pagina<Inconsistencia>>(`/api/inconsistencias${qs(p)}`),
-  enviarXml: (arquivos: File[]) => {
+  importar: (arquivos: File[]) => {
     const f = new FormData();
     arquivos.forEach((a) => f.append("arquivos", a));
-    return req<{ importacao: Importacao; inconsistencias: number }>("/api/importacoes/xml", { method: "POST", body: f });
+    return req<Importacao>("/api/importacoes", { method: "POST", body: f });
   },
-  enviarPlanilha: (arquivo: File) => {
-    const f = new FormData();
-    f.append("arquivo", arquivo);
-    return req<{ importacao: Importacao; inconsistencias: number }>("/api/importacoes/planilha", { method: "POST", body: f });
-  },
-  exemplos: () => req("/api/exemplos", { method: "POST" }),
+  exemplos: () => req<Importacao>("/api/exemplos", { method: "POST" }),
   limpar: () => req("/api/dados", { method: "DELETE" }),
+  urlExcel: (f: Filtros) => `/api/relatorios/faturamento.xlsx${qs({ ...f })}`,
 };
 
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const moedaCurta = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const numero = new Intl.NumberFormat("pt-BR");
+const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 export const fmt = {
   moeda: (v: number | null | undefined) => (v == null ? "—" : moeda.format(v)),
+  moedaCurta: (v: number | null | undefined) => (v == null ? "—" : moedaCurta.format(v)),
   numero: (v: number | null | undefined) => (v == null ? "—" : numero.format(v)),
+  pct: (v: number | null | undefined) => (v == null ? "—" : pct.format(v)),
+  kg: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(Math.round(v))} kg`),
+  ton: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(Math.round(v / 100) / 10)} t`),
   data: (v: string | null | undefined) => (v ? v.slice(0, 10).split("-").reverse().join("/") : "—"),
-  dataHora: (v: string | null | undefined) => (v ? new Date(v.replace(" ", "T")).toLocaleString("pt-BR") : "—"),
-  cnpj: (v: string | null | undefined) => {
-    if (!v) return "—";
-    if (v.length === 14) return `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5, 8)}/${v.slice(8, 12)}-${v.slice(12)}`;
-    if (v.length === 11) return `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}`;
-    return v;
+  dataHora: (v: string | null | undefined) => (v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—"),
+  mes: (v: string) => {
+    const [a, m] = v.split("-");
+    return `${MESES[Number(m) - 1]}/${a}`;
   },
+  cpf: (v: string | null | undefined) => (v && v.length === 11 ? `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}` : (v ?? "—")),
   chave: (v: string | null | undefined) => (v ? v.replace(/(.{4})/g, "$1 ").trim() : "—"),
 };
 
-export const SEVERIDADE: Record<Severidade, string> = { alta: "Alta", media: "Média", baixa: "Baixa" };
-export const CATEGORIA: Record<Categoria, string> = { duplicidade: "Duplicidade", documento: "Documento", conciliacao: "Conciliação" };
+export const SITUACAO: Record<string, string> = {
+  valido: "Válido",
+  cancelado: "Cancelado",
+  substituido: "Substituído",
+  anulado: "Anulado",
+  anulacao: "CT-e de anulação",
+  nao_autorizado: "Sem autorização",
+  autorizado: "Autorizado",
+};
+
+export const DIMENSAO: Record<Dimensao, string> = {
+  placa: "Placa",
+  motorista: "Motorista",
+  rota: "Rota",
+  tomador: "Cliente (tomador)",
+  uf_destino: "UF de destino",
+  uf_origem: "UF de origem",
+  emitente: "Filial emitente",
+  dia: "Dia",
+  mes: "Mês",
+  viagem: "Viagem (MDF-e)",
+};

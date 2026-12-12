@@ -4,9 +4,9 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# PostgreSQL em produção (ex.: postgresql+psycopg://usuario:senha@localhost:5432/auditoria).
+# PostgreSQL em produção (ex.: postgresql+psycopg://usuario:senha@localhost:5432/analisador).
 # Sem DATABASE_URL, usa SQLite local para facilitar o desenvolvimento.
-_SQLITE_PADRAO = Path(__file__).resolve().parents[1] / "auditoria.db"
+_SQLITE_PADRAO = Path(__file__).resolve().parents[1] / "analisador.db"
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_SQLITE_PADRAO.as_posix()}")
 
 _connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}

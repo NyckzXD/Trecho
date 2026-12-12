@@ -1,0 +1,136 @@
+import type { ReactNode } from "react";
+import { useState } from "react";
+import { api, fmt, SITUACAO, type Cte, type Filtros } from "../api";
+import { BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+
+const LIMITE = 50;
+
+function DetalheCte({ c, onFechar }: { c: Cte | null; onFechar: () => void }) {
+  return (
+    <Gaveta aberta={c !== null} onFechar={onFechar} titulo={c ? `CT-e ${c.numero} / série ${c.serie ?? "—"}` : "CT-e"}>
+      {c && (
+        <dl className="campos">
+          <dt>Situação</dt>
+          <dd className={c.situacao !== "valido" ? "txt-alerta" : ""}>{SITUACAO[c.situacao] ?? c.situacao}</dd>
+          <dt>Emissão</dt>
+          <dd>{fmt.dataHora(c.emissao)}</dd>
+          <dt>Valor da prestação</dt>
+          <dd className="forte">{fmt.moeda(c.valor_prestacao)}</dd>
+          <dt>Componentes</dt>
+          <dd>
+            {Object.entries(c.componentes).map(([k, v]) => (
+              <div key={k} className="pequeno">
+                {k}: {fmt.moeda(Number(v))}
+              </div>
+            ))}
+          </dd>
+          <dt>ICMS</dt>
+          <dd>{fmt.moeda(c.valor_icms)}</dd>
+          <dt>Tomador</dt>
+          <dd>{c.tomador_nome ?? "—"}</dd>
+          <dt>Remetente</dt>
+          <dd>{c.remetente_nome ?? "—"}</dd>
+          <dt>Destinatário</dt>
+          <dd>{c.destinatario_nome ?? "—"}</dd>
+          <dt>Rota</dt>
+          <dd>{c.rota ?? "—"}</dd>
+          <dt>Carga</dt>
+          <dd>
+            {c.produto ?? "—"} · {fmt.kg(c.peso_kg)} · {fmt.moeda(c.valor_carga)}
+          </dd>
+          <dt>Placa / motorista</dt>
+          <dd>{c.mdfe_id ? `${c.placa ?? "—"} · ${c.motorista_nome ?? "—"}` : <span className="txt-alerta">sem MDF-e importado</span>}</dd>
+          <dt>NF-e</dt>
+          <dd className="mono pequeno">
+            {c.chaves_nfe.map((k) => (
+              <div key={k}>{fmt.chave(k)}</div>
+            ))}
+          </dd>
+          <dt>Chave</dt>
+          <dd className="mono pequeno">{fmt.chave(c.chave)}</dd>
+          <dt>Arquivo</dt>
+          <dd className="quebra pequeno">{c.arquivo_nome}</dd>
+        </dl>
+      )}
+    </Gaveta>
+  );
+}
+
+export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Filtros }) {
+  const [situacao, setSituacao] = useState("valido");
+  const [busca, setBusca] = useState("");
+  const [buscaAplicada, setBuscaAplicada] = useState("");
+  const [inicio, setInicio] = useState(0);
+  const [aberto, setAberto] = useState<Cte | null>(null);
+  const { dados, erro, carregando } = useCarregar(
+    () => api.ctes(filtros, { situacao: situacao === "todos" ? "" : situacao, busca: buscaAplicada, limite: LIMITE, inicio_pag: inicio }),
+    [JSON.stringify(filtros), situacao, buscaAplicada, inicio],
+  );
+
+  return (
+    <>
+      <Cabecalho
+        titulo="CT-e"
+        sub={dados ? `${fmt.numero(dados.total)} CT-e · ${fmt.moeda(dados.faturamento)}` : undefined}
+        acoes={<BotaoExportar href={api.urlExcel(filtros)} />}
+      />
+      {barra}
+      <div className="filtros">
+        <div className="chips" role="group" aria-label="Situação">
+          {[
+            ["valido", "Válidos"],
+            ["cancelado", "Cancelados"],
+            ["substituido", "Substituídos"],
+            ["todos", "Todos"],
+          ].map(([v, r]) => (
+            <button key={v} className={situacao === v ? "chip ativo" : "chip"} onClick={() => (setSituacao(v), setInicio(0))}>
+              {r}
+            </button>
+          ))}
+        </div>
+        <form className="busca" onSubmit={(e) => (e.preventDefault(), setBuscaAplicada(busca), setInicio(0))}>
+          <input type="search" placeholder="Número, chave, cliente, placa…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar CT-e" />
+        </form>
+      </div>
+      <Erro msg={erro} />
+      {dados && dados.itens.length === 0 && !carregando && <Vazio>Nenhum CT-e no filtro atual.</Vazio>}
+      {dados && dados.itens.length > 0 && (
+        <div className="tabela-envolve">
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>CT-e</th>
+                <th>Emissão</th>
+                <th>Cliente (tomador)</th>
+                <th>Rota</th>
+                <th>Placa</th>
+                <th>Motorista</th>
+                <th className="num">Peso</th>
+                <th className="num">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.itens.map((c) => (
+                <tr key={c.id} className={`clicavel ${c.situacao !== "valido" ? "riscado" : ""}`} onClick={() => setAberto(c)}>
+                  <td className="nowrap">
+                    {c.numero}
+                    {c.situacao !== "valido" && <div className="pequeno txt-alerta">{SITUACAO[c.situacao]}</div>}
+                  </td>
+                  <td className="nowrap">{fmt.data(c.emissao)}</td>
+                  <td>{c.tomador_nome}</td>
+                  <td>{c.rota}</td>
+                  <td className="mono nowrap">{c.placa ?? <span className="mudo">—</span>}</td>
+                  <td>{c.motorista_nome ?? <span className="mudo">—</span>}</td>
+                  <td className="num nowrap">{fmt.ton(c.peso_kg)}</td>
+                  <td className="num nowrap forte">{fmt.moeda(c.valor_prestacao)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {dados && <Paginacao total={dados.total} inicio={inicio} limite={LIMITE} onChange={setInicio} />}
+      <DetalheCte c={aberto} onFechar={() => setAberto(null)} />
+    </>
+  );
+}
