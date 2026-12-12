@@ -5,7 +5,8 @@ import io
 import zipfile
 from datetime import date
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from starlette.datastructures import UploadFile as StarletteUpload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy import delete, func, select
@@ -101,8 +102,25 @@ def _expandir(nome: str, conteudo: bytes, mensagens: list[str]):
         mensagens.append(f"{nome}: formato não suportado (envie .xml ou .zip).")
 
 
+MAX_ARQUIVOS_POR_ENVIO = 20000  # o padrão do Starlette é 1000; a tela também envia em lotes menores
+
+
 @app.post("/api/importacoes")
-async def importar(arquivos: list[UploadFile] = File(...), db: Session = Depends(get_db)):
+async def importar_envio(request: Request, db: Session = Depends(get_db)):
+    try:
+        form = await request.form(max_files=MAX_ARQUIVOS_POR_ENVIO, max_fields=MAX_ARQUIVOS_POR_ENVIO)
+    except Exception as e:  # multipart inválido ou acima do limite
+        raise HTTPException(400, f"Não foi possível ler o envio: {e}") from e
+    arquivos = [a for a in form.getlist("arquivos") if isinstance(a, StarletteUpload)]
+    if not arquivos:
+        raise HTTPException(400, "Nenhum arquivo recebido.")
+    try:
+        return await importar(arquivos, db)
+    finally:
+        await form.close()
+
+
+async def importar(arquivos: list[UploadFile], db: Session):
     imp = Importacao(mensagens=[])
     db.add(imp)
     db.flush()

@@ -10,18 +10,28 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
   const [erro, setErro] = useState<string | null>(null);
   const [resultados, setResultados] = useState<Importacao[]>([]);
 
+  const [progresso, setProgresso] = useState<string | null>(null);
+
   const enviar = async (arquivos: File[]) => {
     if (!arquivos.length) return;
     setOcupado(true);
     setErro(null);
+    const lotes = emLotes(arquivos);
+    let enviados = 0;
     try {
-      const r = await api.importar(arquivos);
-      setResultados((a) => [r, ...a]);
-      aposMudanca();
+      for (const [i, lote] of lotes.entries()) {
+        setProgresso(lotes.length > 1 ? `Lote ${i + 1} de ${lotes.length} · ${fmt.numero(enviados)} de ${fmt.numero(arquivos.length)} arquivos` : null);
+        const r = await api.importar(lote);
+        enviados += lote.length;
+        setResultados((a) => [r, ...a]);
+      }
     } catch (e) {
-      setErro((e as Error).message);
+      const restantes = arquivos.length - enviados;
+      setErro(`${(e as Error).message}${enviados ? ` (${fmt.numero(enviados)} arquivos já foram importados; faltaram ${fmt.numero(restantes)}. Reenviar tudo não duplica nada.)` : ""}`);
     } finally {
       setOcupado(false);
+      setProgresso(null);
+      if (enviados) aposMudanca();
     }
   };
   const soltar = (e: DragEvent) => {
@@ -44,6 +54,7 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
         <button className="btn primario" disabled={ocupado} onClick={() => input.current?.click()}>
           {ocupado ? "Processando…" : "Escolher arquivos"}
         </button>
+        {progresso && <p className="mudo">{progresso}</p>}
         <input
           ref={input}
           type="file"
@@ -98,4 +109,25 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
       ))}
     </>
   );
+}
+
+const MAX_POR_LOTE = 500;
+const MAX_BYTES_LOTE = 50 * 1024 * 1024;
+
+/** Divide o envio para não estourar limites de upload (zip grande vai sozinho num lote). */
+function emLotes(arquivos: File[]): File[][] {
+  const lotes: File[][] = [];
+  let atual: File[] = [];
+  let bytes = 0;
+  for (const a of arquivos) {
+    if (atual.length && (atual.length >= MAX_POR_LOTE || bytes + a.size > MAX_BYTES_LOTE)) {
+      lotes.push(atual);
+      atual = [];
+      bytes = 0;
+    }
+    atual.push(a);
+    bytes += a.size;
+  }
+  if (atual.length) lotes.push(atual);
+  return lotes;
 }
