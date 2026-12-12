@@ -1,0 +1,15 @@
+# PostgreSQL para desenvolvimento/produção. Suba com: docker compose up -d
+# Depois rode o backend com DATABASE_URL=postgresql+psycopg://auditor:auditor@localhost:5432/auditoria
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: auditor
+      POSTGRES_PASSWORD: auditor
+      POSTGRES_DB: auditoria
+    ports:
+      - "5432:5432"
+    volumes:
+      - dados_pg:/var/lib/postgresql/data
+volumes:
+  dados_pg:
