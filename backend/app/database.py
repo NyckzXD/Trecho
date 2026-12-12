@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 # PostgreSQL em produção (ex.: postgresql+psycopg://usuario:senha@localhost:5432/analisador).
@@ -24,3 +24,20 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# Colunas adicionadas depois da primeira versão: (tabela, coluna, tipo SQL).
+_COLUNAS_NOVAS = [
+    ("ctes", "fonte_veiculo_xml", "VARCHAR(10)"),
+    ("ctes", "origem_veiculo", "VARCHAR(10)"),
+]
+
+
+def migrar() -> None:
+    """Cria tabelas e acrescenta colunas novas em bancos já existentes (sem apagar dados)."""
+    Base.metadata.create_all(engine)
+    insp = inspect(engine)
+    with engine.begin() as con:
+        for tabela, coluna, tipo in _COLUNAS_NOVAS:
+            if tabela in insp.get_table_names() and coluna not in {c["name"] for c in insp.get_columns(tabela)}:
+                con.execute(text(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}"))

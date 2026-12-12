@@ -27,6 +27,8 @@ export interface Resumo {
   frete_por_tonelada: number;
   periodo: { inicio: string | null; fim: string | null };
   sem_viagem: { ctes: number; faturamento: number };
+  sem_placa: { ctes: number; faturamento: number };
+  placa_pelo_cte: { ctes: number; faturamento: number };
   fora_do_faturamento: { situacao: string; ctes: number; valor: number }[];
 }
 
@@ -98,6 +100,10 @@ export interface Cte {
   motorista_nome: string | null;
   mdfe_id: number | null;
   situacao: string;
+  origem_veiculo: "mdfe" | "cte" | null;
+  placa_xml: string | null;
+  motorista_nome_xml: string | null;
+  fonte_veiculo_xml: "rodo" | "obscont" | "xobs" | null;
   arquivo_nome: string;
 }
 
@@ -222,4 +228,10 @@ export const DIMENSAO: Record<Dimensao, string> = {
   dia: "Dia",
   mes: "Mês",
   viagem: "Viagem (MDF-e)",
+};
+
+export const FONTE_CTE: Record<string, string> = {
+  rodo: "campos de veículo/motorista do CT-e (leiaute 3.00)",
+  obscont: "campo de observação do CT-e",
+  xobs: "texto de observação do CT-e",
 };

@@ -5,7 +5,9 @@ Casos especiais incluídos de propósito:
 - um MDF-e cancelado e reemitido: os CT-e passam para o novo manifesto;
 - um CT-e substituído por outro (tpCTe 3): só o substituto conta;
 - CT-e sem MDF-e (faturamento sem placa/motorista);
-- troca de motorista no meio da viagem (evento 110114).
+- troca de motorista no meio da viagem (evento 110114);
+- placa/motorista no próprio CT-e em formatos variados (xObs, ObsCont), inclusive em CT-e sem MDF-e e um caso
+  em que o CT-e informa placa diferente da do MDF-e.
 """
 
 import io
@@ -66,19 +68,22 @@ def _dh(d: datetime) -> str:
     return d.strftime("%Y-%m-%dT%H:%M:%S-03:00")
 
 
-def xml_cte(ch, numero, data, cliente, dest_mun, destinatario, valor, peso, produto, nfe, tipo="0", ref=None, toma4=None):
+def xml_cte(ch, numero, data, cliente, dest_mun, destinatario, valor, peso, produto, nfe, tipo="0", ref=None, toma4=None,
+            obs=None, obs_cont=None):
     pedagio = Decimal("85.00") if dest_mun[1] != "PR" else Decimal("42.00")
     comps = [("FRETE PESO", valor - pedagio - Decimal("35.00")), ("PEDAGIO", pedagio), ("GRIS", Decimal("35.00"))]
     comp = "".join(f"<Comp><xNome>{n}</xNome><vComp>{v:.2f}</vComp></Comp>" for n, v in comps)
     tom = (f"<toma4><toma>4</toma><CNPJ>{toma4[0]}</CNPJ><xNome>{toma4[1]}</xNome>"
            f"<enderToma><xMun>{toma4[2]}</xMun><UF>{toma4[3]}</UF></enderToma></toma4>") if toma4 else "<toma3><toma>0</toma></toma3>"
     sub = f"<infCteSub><chCte>{ref}</chCte></infCteSub>" if tipo == "3" and ref else ""
+    campos = "".join(f'<ObsCont xCampo="{k}"><xTexto>{v}</xTexto></ObsCont>' for k, v in (obs_cont or {}).items())
+    compl = f"<compl>{f'<xObs>{obs}</xObs>' if obs else ''}{campos}</compl>" if (obs or campos) else ""
     inf = (
         f'<infCte Id="CTe{ch}" versao="4.00"><ide><cUF>41</cUF><cCT>{numero:08d}</cCT><CFOP>{"5353" if dest_mun[1] == "PR" else "6353"}</CFOP>'
         f"<natOp>PRESTACAO DE SERVICO DE TRANSPORTE</natOp><mod>57</mod><serie>1</serie><nCT>{numero}</nCT>"
         f"<dhEmi>{_dh(data)}</dhEmi><tpCTe>{tipo}</tpCTe><modal>01</modal><tpServ>0</tpServ>"
         f"<cMunIni>{cliente[4]}</cMunIni><xMunIni>{cliente[2]}</xMunIni><UFIni>{cliente[3]}</UFIni>"
-        f"<cMunFim>{dest_mun[2]}</cMunFim><xMunFim>{dest_mun[0]}</xMunFim><UFFim>{dest_mun[1]}</UFFim>{tom}</ide>"
+        f"<cMunFim>{dest_mun[2]}</cMunFim><xMunFim>{dest_mun[0]}</xMunFim><UFFim>{dest_mun[1]}</UFFim>{tom}</ide>{compl}"
         f"<emit><CNPJ>{TRANSP[0]}</CNPJ><xNome>{TRANSP[1]}</xNome><enderEmit><xMun>{TRANSP[2]}</xMun><UF>{TRANSP[3]}</UF></enderEmit></emit>"
         f"<rem><CNPJ>{cliente[0]}</CNPJ><xNome>{cliente[1]}</xNome><enderReme><xMun>{cliente[2]}</xMun><UF>{cliente[3]}</UF></enderReme></rem>"
         f"<dest><CNPJ>{destinatario[0]}</CNPJ><xNome>{destinatario[1]}</xNome><enderDest><xMun>{dest_mun[0]}</xMun><UF>{dest_mun[1]}</UF></enderDest></dest>"
@@ -124,6 +129,23 @@ def xml_evento(tipo_doc: str, ch: str, tp: str, data: datetime, det: str = "") -
             f"<retEvento{tipo_doc}><infEvento><cStat>135</cStat></infEvento></retEvento{tipo_doc}></{raiz}>").encode()
 
 
+def _obs_veiculo(rnd: random.Random, placa: str, motorista: tuple[str, str], sem_manifesto: bool, numero: int):
+    """Como transportadoras costumam informar veículo e motorista no CT-e (cada uma de um jeito)."""
+    if numero == 3020:  # CT-e com placa digitada diferente da do MDF-e
+        return f"PLACA: {PLACAS[(PLACAS.index(next(p for p in PLACAS if p[0] == placa)) + 1) % len(PLACAS)][0]}", None
+    chance = 0.75 if sem_manifesto else 0.5
+    if rnd.random() > chance:
+        return None, None
+    nome, cpf = motorista
+    cpf_fmt = f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
+    estilo = rnd.randrange(3)
+    if estilo == 0:
+        return f"PLACA: {placa[:3]}-{placa[3:]} MOTORISTA: {nome} CPF: {cpf_fmt}. FRETE CIF.", None
+    if estilo == 1:
+        return f"Veiculo {placa} / Motorista: {nome.title()}", None
+    return None, {"PLACA": placa, "MOTORISTA": nome, "CPF_MOTORISTA": cpf}
+
+
 def gerar() -> dict[str, bytes]:
     rnd = random.Random(2026)
     arquivos: dict[str, bytes] = {}
@@ -146,6 +168,7 @@ def gerar() -> dict[str, bytes]:
             destino = rnd.choice(DESTINOS)
             motorista = titular[placa] if rnd.random() > 0.12 else MOTORISTAS[-1]
             saida = dia + timedelta(hours=rnd.randint(0, 6))
+            sem_manifesto = rnd.random() < 0.06  # carga fracionada sem MDF-e
             ctes = []
             for _ in range(rnd.randint(1, 4)):
                 cliente = rnd.choice(CLIENTES)
@@ -156,8 +179,10 @@ def gerar() -> dict[str, bytes]:
                 n_nfe += 1
                 ch = chave("57", saida, 1, n_cte, 10000 + n_cte)
                 toma4 = CLIENTES[3] if cliente is CLIENTES[1] and rnd.random() < 0.3 else None
+                obs, obs_cont = _obs_veiculo(rnd, placa, motorista, sem_manifesto, n_cte)
                 arquivos[f"CTe{ch}.xml"] = xml_cte(ch, n_cte, saida, cliente, destino, rnd.choice(DESTINATARIOS),
-                                                  valor, peso, rnd.choice(PRODUTOS), nfe, toma4=toma4)
+                                                  valor, peso, rnd.choice(PRODUTOS), nfe, toma4=toma4,
+                                                  obs=obs, obs_cont=obs_cont)
                 if n_cte in cancelar_cte:
                     arquivos[f"CTe{ch}_canc.xml"] = xml_evento("CTe", ch, "110111", saida + timedelta(hours=2),
                                                               "<evCancCTe><descEvento>Cancelamento</descEvento></evCancCTe>")
@@ -174,7 +199,7 @@ def gerar() -> dict[str, bytes]:
                 n_cte += 1
             if not ctes:
                 continue
-            if rnd.random() < 0.04:  # carga fracionada sem manifesto
+            if sem_manifesto:
                 continue
             ch_m = chave("58", saida, 1, n_mdfe, 50000 + n_mdfe)
             arquivos[f"MDFe{ch_m}.xml"] = xml_mdfe(ch_m, n_mdfe, saida, placa, reboque, motorista, destino, ctes)

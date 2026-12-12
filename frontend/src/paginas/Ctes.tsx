@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { api, fmt, SITUACAO, type Cte, type Filtros } from "../api";
+import { api, fmt, FONTE_CTE, SITUACAO, type Cte, type Filtros } from "../api";
 import { BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
@@ -38,8 +38,19 @@ function DetalheCte({ c, onFechar }: { c: Cte | null; onFechar: () => void }) {
           <dd>
             {c.produto ?? "—"} · {fmt.kg(c.peso_kg)} · {fmt.moeda(c.valor_carga)}
           </dd>
-          <dt>Placa / motorista</dt>
-          <dd>{c.mdfe_id ? `${c.placa ?? "—"} · ${c.motorista_nome ?? "—"}` : <span className="txt-alerta">sem MDF-e importado</span>}</dd>
+          <dt>Placa</dt>
+          <dd className="mono">{c.placa ?? <span className="txt-alerta">não identificada</span>}</dd>
+          <dt>Motorista</dt>
+          <dd>{c.motorista_nome ?? <span className="txt-alerta">não identificado</span>}</dd>
+          <dt>Origem</dt>
+          <dd>
+            {c.origem_veiculo === "mdfe" && "MDF-e da viagem"}
+            {c.origem_veiculo === "cte" && `Sem MDF-e importado; lido do ${FONTE_CTE[c.fonte_veiculo_xml ?? ""] ?? "CT-e"}`}
+            {!c.origem_veiculo && <span className="mudo">sem MDF-e e sem placa no CT-e</span>}
+            {c.origem_veiculo === "mdfe" && c.placa_xml && c.placa_xml !== c.placa && (
+              <div className="txt-alerta pequeno">O CT-e informa outra placa: {c.placa_xml}</div>
+            )}
+          </dd>
           <dt>NF-e</dt>
           <dd className="mono pequeno">
             {c.chaves_nfe.map((k) => (
@@ -119,7 +130,14 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
                   <td className="nowrap">{fmt.data(c.emissao)}</td>
                   <td>{c.tomador_nome}</td>
                   <td>{c.rota}</td>
-                  <td className="mono nowrap">{c.placa ?? <span className="mudo">—</span>}</td>
+                  <td className="mono nowrap">
+                    {c.placa ?? <span className="mudo">—</span>}
+                    {c.origem_veiculo === "cte" && (
+                      <span className="tag-origem" title="Placa lida do próprio CT-e (sem MDF-e importado)">
+                        CT-e
+                      </span>
+                    )}
+                  </td>
                   <td>{c.motorista_nome ?? <span className="mudo">—</span>}</td>
                   <td className="num nowrap">{fmt.ton(c.peso_kg)}</td>
                   <td className="num nowrap forte">{fmt.moeda(c.valor_prestacao)}</td>

@@ -154,3 +154,69 @@ def test_reimportar_e_exemplos_consistentes(cli):
     wb = load_workbook(BytesIO(xlsx.content))
     assert {"Resumo", "Por placa", "Por motorista", "Por rota", "Viagens", "CT-e"} <= set(wb.sheetnames)
     assert wb["Por placa"].max_row == 2  # filtrado para uma placa
+
+
+def _cte_obs(n, obs=None, obs_cont=None, valor="800.00"):
+    ch = chave("57", D, 1, n, n)
+    return ch, xml_cte(ch, n, D, CLIENTES[0], DESTINOS[0], DESTINATARIOS[0], Decimal(valor), Decimal("4000"),
+                       "DIVERSOS", chave("55", D, 1, n, n), obs=obs, obs_cont=obs_cont)
+
+
+def test_leitura_placa_motorista_no_cte():
+    nome, cpf = MOTORISTAS[1]
+    d = ler_xml(_cte_obs(1, obs=f"PLACA: ABC-1D23 MOTORISTA: {nome} CPF: {cpf}")[1]).documento
+    assert (d.placa, d.motorista_nome, d.motorista_cpf, d.fonte_veiculo) == ("ABC1D23", nome, cpf, "xobs")
+    d = ler_xml(_cte_obs(2, obs_cont={"PLACA_CAVALO": "qwe4r56", "Motorista": nome.title(), "CPF MOTORISTA": cpf})[1]).documento
+    assert (d.placa, d.motorista_nome, d.motorista_cpf, d.fonte_veiculo) == ("QWE4R56", nome, cpf, "obscont")
+    d = ler_xml(_cte_obs(3, obs="Tomador CPF 12345678909. Pedido 4589")[1]).documento
+    assert (d.placa, d.motorista_nome, d.motorista_cpf) == (None, None, None)
+    # leiaute 3.00: <veic> (tração tpVeic 0) e <moto>
+    ch, xml = _cte_obs(4)
+    xml30 = xml.replace(b'<rodo><RNTRC>12345678</RNTRC></rodo>',
+                        b'<rodo><RNTRC>12345678</RNTRC><veic><placa>REB1A11</placa><tpVeic>1</tpVeic></veic>'
+                        b'<veic><placa>BRA2E19</placa><tpVeic>0</tpVeic></veic><moto><xNome>' + nome.encode()
+                        + b'</xNome><CPF>' + cpf.encode() + b'</CPF></moto></rodo>')
+    d = ler_xml(xml30).documento
+    assert (d.placa, d.motorista_nome, d.motorista_cpf, d.fonte_veiculo) == ("BRA2E19", nome, cpf, "rodo")
+
+
+def test_placa_do_cte_quando_nao_ha_mdfe(cli):
+    nome, cpf = MOTORISTAS[3]
+    ch1, x1 = _cte_obs(1, obs=f"Veiculo KLM3N45 Motorista: {nome}", valor="900.00")      # sem MDF-e
+    ch2, x2 = _cte_obs(2, obs="PLACA: PQR6S78", valor="500.00")                          # no MDF-e, placa divergente
+    ch3, x3 = _cte_obs(3, valor="300.00")                                                # sem nada
+    _enviar(cli, {"1.xml": x1, "2.xml": x2, "3.xml": x3, "m.xml": _mdfe(1, "ABC1D23", 0, [ch2])[1]})
+    placas = {l["chave"]: l["faturamento"] for l in cli.get("/api/agrupado/placa").json()}
+    assert placas == {"KLM3N45": 900, "ABC1D23": 500, "-": 300}  # MDF-e tem prioridade sobre o CT-e
+    motoristas = {l["rotulo"]: l["faturamento"] for l in cli.get("/api/agrupado/motorista").json()}
+    assert motoristas[nome] == 900 and motoristas["Motorista não identificado"] == 300
+
+    r = cli.get("/api/resumo").json()
+    assert r["placa_pelo_cte"] == {"ctes": 1, "faturamento": 900}
+    assert r["sem_placa"] == {"ctes": 1, "faturamento": 300} and r["sem_viagem"]["ctes"] == 2
+    itens = {c["numero"]: c for c in cli.get("/api/ctes").json()["itens"]}
+    assert itens["1"]["origem_veiculo"] == "cte" and itens["2"]["origem_veiculo"] == "mdfe"
+    assert itens["2"]["placa_xml"] == "PQR6S78" and itens["3"]["origem_veiculo"] is None
+
+
+def test_reimportar_rele_arquivos(cli):
+    ch, x = _cte_obs(1, obs="PLACA: ABC1D23")
+    _enviar(cli, {"a.xml": x})
+    from app.database import SessionLocal
+    from app.models import Cte
+    with SessionLocal() as db:  # simula um registro lido por uma versão antiga do leitor
+        c = db.query(Cte).one()
+        c.placa_xml = None
+        db.commit()
+    r = _enviar(cli, {"a.xml": x})
+    assert r["ctes"] == 0 and any("relidos" in m for m in r["mensagens"])
+    assert cli.get("/api/ctes").json()["itens"][0]["placa"] == "ABC1D23"
+
+
+def test_motorista_so_com_nome_no_cte_e_unificado_pelo_cpf(cli):
+    nome, cpf = MOTORISTAS[2]
+    ch1, x1 = _cte_obs(1, valor="1000.00")
+    ch2, x2 = _cte_obs(2, obs=f"Veiculo KLM3N45 / Motorista: {nome.title()}", valor="400.00")  # sem CPF, sem MDF-e
+    _enviar(cli, {"1.xml": x1, "2.xml": x2, "m.xml": _mdfe(1, "ABC1D23", 2, [ch1])[1]})
+    linhas = cli.get("/api/agrupado/motorista").json()
+    assert [(l["chave"], l["faturamento"]) for l in linhas] == [(cpf, 1400)]

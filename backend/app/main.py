@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import analise
 from .analise import DIMENSOES, Filtros
-from .database import Base, engine, get_db
+from .database import get_db, migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
 from .models import Cte, Evento, Importacao, Mdfe
@@ -24,7 +24,7 @@ MAX_ARQUIVO = 200 * 1024 * 1024
 MAX_DESCOMPACTADO = 2 * 1024 * 1024 * 1024
 MAX_XML = 5 * 1024 * 1024
 
-Base.metadata.create_all(engine)
+migrar()
 
 app = FastAPI(title="Analisador de Faturamento CT-e/MDF-e", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -52,6 +52,7 @@ def _campos_cte(c: CteLido) -> dict:
         valor_prestacao=c.valor_prestacao, valor_receber=c.valor_receber, valor_icms=c.valor_icms,
         valor_carga=c.valor_carga, peso_kg=c.peso_kg, produto=(c.produto or "")[:120] or None,
         placa_xml=c.placa, motorista_nome_xml=c.motorista_nome, motorista_cpf_xml=c.motorista_cpf,
+        fonte_veiculo_xml=c.fonte_veiculo,
         componentes=c.componentes, chaves_nfe=c.chaves_nfe, chave_referenciada=c.chave_referenciada,
         status_sefaz=c.status_sefaz, protocolo=c.protocolo,
     )
@@ -106,8 +107,10 @@ async def importar(arquivos: list[UploadFile] = File(...), db: Session = Depends
     db.add(imp)
     db.flush()
     msgs: list[str] = []
-    hashes = set(db.scalars(select(Cte.arquivo_hash))) | set(db.scalars(select(Mdfe.arquivo_hash))) \
-        | set(db.scalars(select(Evento.arquivo_hash)))
+    # arquivo idêntico de CT-e/MDF-e é relido (assim melhorias na leitura valem para o que já foi importado);
+    # evento idêntico é só ignorado
+    hashes = set(db.scalars(select(Evento.arquivo_hash)))
+    reprocessados = 0
     ctes = {c.chave: c for c in db.scalars(select(Cte))}
     mdfes = {m.chave: m for m in db.scalars(select(Mdfe))}
     eventos = {(e.chave_documento, e.tipo_evento) for e in db.scalars(select(Evento))}
@@ -137,6 +140,10 @@ async def importar(arquivos: list[UploadFile] = File(...), db: Session = Depends
                     ctes[doc.chave] = novo = Cte(importacao_id=imp.id, arquivo_nome=nome, arquivo_hash=h, **_campos_cte(doc))
                     db.add(novo)
                     cont["ctes"] += 1
+                elif existente.arquivo_hash == h:  # mesmo arquivo: relê com a versão atual do leitor
+                    for k, v in _campos_cte(doc).items():
+                        setattr(existente, k, v)
+                    reprocessados += 1
                 elif not existente.protocolo and doc.protocolo:  # chegou a versão autorizada (procCTe)
                     for k, v in _campos_cte(doc).items():
                         setattr(existente, k, v)
@@ -150,6 +157,10 @@ async def importar(arquivos: list[UploadFile] = File(...), db: Session = Depends
                     mdfes[doc.chave] = novo = Mdfe(importacao_id=imp.id, arquivo_nome=nome, arquivo_hash=h, **_campos_mdfe(doc))
                     db.add(novo)
                     cont["mdfes"] += 1
+                elif existente.arquivo_hash == h:
+                    for k, v in _campos_mdfe(doc).items():
+                        setattr(existente, k, v)
+                    reprocessados += 1
                 elif not existente.protocolo and doc.protocolo:
                     for k, v in _campos_mdfe(doc).items():
                         setattr(existente, k, v)
@@ -169,10 +180,13 @@ async def importar(arquivos: list[UploadFile] = File(...), db: Session = Depends
                               status_sefaz=doc.status_sefaz))
                 cont["eventos"] += 1
 
+    if reprocessados:
+        msgs.insert(0, f"{reprocessados} arquivo(s) já importado(s) foram relidos e atualizados.")
+    if cont["ignorados"]:
+        msgs.insert(0, f"{cont['ignorados']} arquivo(s) repetido(s) foram ignorados.")
+    cont["ignorados"] += reprocessados
     for k, v in cont.items():
         setattr(imp, k, v)
-    if cont["ignorados"]:
-        msgs.insert(0, f"{cont['ignorados']} arquivo(s) já importado(s) foram ignorados.")
     imp.mensagens = msgs[:500]
     db.commit()
     vincular(db)

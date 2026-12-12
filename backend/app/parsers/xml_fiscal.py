@@ -8,6 +8,7 @@ from decimal import Decimal
 from lxml import etree
 
 from ..validacao import apenas_alfanum, normalizar_placa, para_decimal
+from .veiculo_cte import extrair as extrair_veiculo
 
 # Parser endurecido: sem entidades externas, sem rede, sem DTD.
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False,
@@ -52,9 +53,10 @@ class CteLido:
     valor_carga: Decimal | None = None
     peso_kg: Decimal | None = None
     produto: str | None = None
-    placa: str | None = None          # só existe no CT-e 3.0 ou em observação livre
+    placa: str | None = None          # leiaute 3.0, ObsCont ou xObs (ver veiculo_cte.py)
     motorista_nome: str | None = None
     motorista_cpf: str | None = None
+    fonte_veiculo: str | None = None
     componentes: dict[str, str] = field(default_factory=dict)
     chaves_nfe: list[str] = field(default_factory=list)
     chave_referenciada: str | None = None  # CT-e substituído / anulado / complementado
@@ -201,7 +203,6 @@ def _ler_cte(raiz, inf) -> CteLido:
     norm = inf.find("infCTeNorm")
     peso = carga = produto = None
     nfes: list[str] = []
-    placa = mot_nome = mot_cpf = None
     if norm is not None:
         carga = para_decimal(_txt(norm, "infCarga/vCarga"))
         produto = _txt(norm, "infCarga/proPred")
@@ -212,17 +213,7 @@ def _ler_cte(raiz, inf) -> CteLido:
                 if "PESO" in medida:
                     break
         nfes = [apenas_alfanum(c.text) for c in norm.findall("infDoc/infNFe/chave") if c.text]
-        rodo = norm.find("infModal/rodo")
-        if rodo is not None:  # leiaute 3.0 (lotação)
-            placa = _txt(rodo, "veic/placa")
-            mot_nome, mot_cpf = _txt(rodo, "moto/xNome"), _txt(rodo, "moto/CPF")
-    if placa is None:
-        for obs in inf.findall("compl/ObsCont"):
-            campo = apenas_alfanum(obs.get("xCampo"))
-            if campo in ("PLACA", "PLACAVEICULO", "VEICULO", "PLACACAVALO"):
-                placa = _txt(obs, "xTexto")
-            elif campo in ("MOTORISTA", "CONDUTOR", "NOMEMOTORISTA") and not mot_nome:
-                mot_nome = _txt(obs, "xTexto")
+    veiculo = extrair_veiculo(inf, _txt)
 
     ref = (_txt(inf, "infCteComp/chCTe") or _txt(inf, "infCteComp/chave") or _txt(inf, "infCteAnu/chCte")
            or _txt(inf, "infCTeNorm/infCteSub/chCte"))
@@ -242,8 +233,8 @@ def _ler_cte(raiz, inf) -> CteLido:
         valor_prestacao=para_decimal(_txt(inf, "vPrest/vTPrest")),
         valor_receber=para_decimal(_txt(inf, "vPrest/vRec")),
         valor_icms=icms, valor_carga=carga, peso_kg=peso, produto=produto,
-        placa=normalizar_placa(placa), motorista_nome=mot_nome,
-        motorista_cpf=apenas_alfanum(mot_cpf) or None,
+        placa=veiculo.placa, motorista_nome=veiculo.motorista_nome, motorista_cpf=veiculo.motorista_cpf,
+        fonte_veiculo=veiculo.fonte,
         componentes={(_txt(c, "xNome") or "?"): _txt(c, "vComp") for c in inf.findall("vPrest/Comp")},
         chaves_nfe=nfes, chave_referenciada=apenas_alfanum(ref) or None,
         status_sefaz=status, protocolo=protocolo,

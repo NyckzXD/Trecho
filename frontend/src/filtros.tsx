@@ -34,7 +34,7 @@ export function rotuloFiltro(chave: keyof Filtros, valor: string, opcoes: Opcoes
   if (chave === "motorista") return valor === "-" ? "Sem motorista" : (opcoes?.motoristas.find((m) => m.chave === valor)?.nome ?? valor);
   if (chave === "tomador") return opcoes?.tomadores.find((m) => m.chave === valor)?.nome ?? valor;
   if (chave === "emitente") return opcoes?.emitentes.find((m) => m.chave === valor)?.nome ?? valor;
-  if (chave === "placa" && valor === "-") return "Sem placa";
+  if (chave === "placa" && valor === "-") return "Não identificada";
   return valor;
 }
 
@@ -92,7 +92,7 @@ export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros
                 {p}
               </option>
             ))}
-            <option value="-">Sem placa (sem MDF-e)</option>
+            <option value="-">Placa não identificada</option>
           </select>
         </label>
         <label className="campo">

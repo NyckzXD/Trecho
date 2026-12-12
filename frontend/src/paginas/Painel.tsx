@@ -95,12 +95,18 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
             <Kpi rotulo="Peso transportado" valor={fmt.ton(r.peso_kg)} detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`} />
             <Kpi rotulo="Frota e equipe" valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`} detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`} />
           </section>
-          {(r.sem_viagem.ctes > 0 || r.fora_do_faturamento.length > 0) && (
+          {(r.sem_placa.ctes > 0 || r.placa_pelo_cte.ctes > 0 || r.fora_do_faturamento.length > 0) && (
             <div className="avisos">
-              {r.sem_viagem.ctes > 0 && (
+              {r.sem_placa.ctes > 0 && (
                 <button className="aviso" onClick={() => setFiltros({ ...filtros, placa: "-" })}>
-                  <strong>{fmt.moeda(r.sem_viagem.faturamento)}</strong> em {r.sem_viagem.ctes} CT-e sem MDF-e: entram no total, mas sem placa nem motorista.
+                  <strong>{fmt.moeda(r.sem_placa.faturamento)}</strong> em {r.sem_placa.ctes} CT-e sem placa identificada: não têm MDF-e importado nem placa
+                  informada no próprio CT-e.
                 </button>
+              )}
+              {r.placa_pelo_cte.ctes > 0 && (
+                <div className="aviso neutro">
+                  {r.placa_pelo_cte.ctes} CT-e sem MDF-e ({fmt.moedaCurta(r.placa_pelo_cte.faturamento)}) tiveram placa ou motorista lidos do próprio CT-e.
+                </div>
               )}
               {r.fora_do_faturamento.length > 0 && (
                 <button className="aviso neutro" onClick={() => navegar("ctes")}>
@@ -134,7 +140,7 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
       )}
       <p className="mudo pequeno rodape">
         Faturamento = soma do valor da prestação (vTPrest) dos CT-e autorizados, sem cancelados, substituídos ou anulados, pela data de emissão do CT-e. Placa e motorista vêm do
-        MDF-e que transportou o CT-e. Clique numa linha para filtrar.
+        MDF-e que transportou o CT-e; sem MDF-e, do que o próprio CT-e informar. Clique numa linha para filtrar.
       </p>
     </>
   );

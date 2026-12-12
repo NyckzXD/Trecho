@@ -45,8 +45,14 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
   reemitido, vale o novo).
 - **Motorista**: primeiro condutor do MDF-e, ou o último incluído pelo evento de inclusão de condutor (110114).
   É identificado pelo CPF.
-- **CT-e sem MDF-e** entram no total, mas aparecem como "Sem MDF-e / não identificado" nos resumos por placa e
-  motorista. Se o CT-e trouxer placa (leiaute 3.0 ou observação com campo "PLACA"), ela é usada.
+- **CT-e sem MDF-e** entram no total. Placa e motorista vêm do que o próprio CT-e informar, nesta ordem:
+  campos `<veic>`/`<moto>` do leiaute 3.00; campos de observação identificados (`ObsCont` com `xCampo` como
+  "PLACA", "MOTORISTA", "CPF_MOTORISTA"); e texto livre em `xObs` ("PLACA: ABC1D23 MOTORISTA: NOME CPF: ...").
+  No leiaute 4.00 o CT-e não tem mais campos de veículo, por isso a leitura do texto. Se nada for encontrado, o
+  CT-e aparece como "Placa não identificada". Quando há MDF-e, ele tem prioridade; se o CT-e informar outra
+  placa, o detalhe do CT-e mostra a divergência.
+- Motorista que vem só com o nome é ligado ao CPF quando esse nome já apareceu com CPF (num MDF-e ou CT-e).
+- **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.
 
 ## Telas

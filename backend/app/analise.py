@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .models import Cte, Mdfe
 
 SEM_VALOR = "(não informado)"
+NAO_IDENTIFICADO = {"placa": "Placa não identificada", "motorista": "Motorista não identificado"}
 
 
 @dataclass
@@ -89,6 +90,10 @@ def resumo(db: Session, f: Filtros) -> dict:
     ctes, fat, viagens, peso, icms, carga, dmin, dmax, placas, motoristas, clientes = db.execute(q).one()
     sem_mdfe = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                           .where(Cte.mdfe_id.is_(None))).one()
+    sem_placa = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
+                           .where(Cte.placa.is_(None))).one()
+    pelo_cte = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
+                          .where(Cte.origem_veiculo == "cte")).one()
     fora = db.execute(f.aplicar(select(Cte.situacao, func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                                 .where(Cte.situacao != "valido").group_by(Cte.situacao))).all()
     fat_com_viagem = _f(fat) - _f(sem_mdfe[1])
@@ -100,6 +105,8 @@ def resumo(db: Session, f: Filtros) -> dict:
         "frete_por_tonelada": _f(fat) / (_f(peso) / 1000) if _f(peso) else 0,
         "periodo": {"inicio": dmin.isoformat() if dmin else None, "fim": dmax.isoformat() if dmax else None},
         "sem_viagem": {"ctes": sem_mdfe[0], "faturamento": _f(sem_mdfe[1])},
+        "sem_placa": {"ctes": sem_placa[0], "faturamento": _f(sem_placa[1])},
+        "placa_pelo_cte": {"ctes": pelo_cte[0], "faturamento": _f(pelo_cte[1])},
         "fora_do_faturamento": [{"situacao": s, "ctes": n, "valor": _f(v)} for s, n, v in fora],
     }
 
@@ -130,7 +137,7 @@ def agrupar(db: Session, dimensao: str, f: Filtros, ordem: str = "faturamento", 
         fat_l = _f(l.faturamento)
         saida.append({
             "chave": str(l.grupo) if l.grupo is not None else "-",
-            "rotulo": rot if rot not in (None, "") else ("Sem MDF-e / não identificado" if dimensao in ("placa", "motorista") else SEM_VALOR),
+            "rotulo": rot if rot not in (None, "") else NAO_IDENTIFICADO.get(dimensao, SEM_VALOR),
             "faturamento": fat_l, "ctes": l.ctes, "viagens": l.viagens, "peso_kg": _f(l.peso),
             "ticket_medio": fat_l / l.ctes if l.ctes else 0,
             "media_por_viagem": fat_l / l.viagens if l.viagens else None,
@@ -206,6 +213,8 @@ def cte_json(c: Cte) -> dict:
         "valor_carga": _f(c.valor_carga), "peso_kg": _f(c.peso_kg) if c.peso_kg is not None else None,
         "produto": c.produto, "componentes": c.componentes or {}, "chaves_nfe": c.chaves_nfe or [],
         "placa": c.placa, "motorista_nome": c.motorista_nome, "mdfe_id": c.mdfe_id, "situacao": c.situacao,
+        "origem_veiculo": c.origem_veiculo, "placa_xml": c.placa_xml, "motorista_nome_xml": c.motorista_nome_xml,
+        "fonte_veiculo_xml": c.fonte_veiculo_xml,
         "status_sefaz": c.status_sefaz, "arquivo_nome": c.arquivo_nome,
     }
 

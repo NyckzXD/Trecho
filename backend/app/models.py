@@ -97,6 +97,7 @@ class Cte(Base):
     placa_xml: Mapped[str | None] = mapped_column(String(10))
     motorista_nome_xml: Mapped[str | None] = mapped_column(String(255))
     motorista_cpf_xml: Mapped[str | None] = mapped_column(String(11))
+    fonte_veiculo_xml: Mapped[str | None] = mapped_column(String(10))  # rodo | obscont | xobs
     componentes: Mapped[dict] = mapped_column(JSON, default=dict)
     chaves_nfe: Mapped[list] = mapped_column(JSON, default=list)
     chave_referenciada: Mapped[str | None] = mapped_column(String(44))
@@ -110,6 +111,7 @@ class Cte(Base):
     placa: Mapped[str | None] = mapped_column(String(10), index=True)
     motorista_nome: Mapped[str | None] = mapped_column(String(255))
     motorista_chave: Mapped[str | None] = mapped_column(String(255), index=True)  # CPF, ou nome se não houver CPF
+    origem_veiculo: Mapped[str | None] = mapped_column(String(10), index=True)  # mdfe | cte | None
 
 
 class Evento(Base):

@@ -74,7 +74,9 @@ def relatorio(db: Session, f: Filtros) -> bytes:
         ("Peso transportado", r["peso_kg"], KG),
         ("Frete por tonelada", r["frete_por_tonelada"], MOEDA),
         ("ICMS destacado", r["icms"], MOEDA),
-        ("Faturamento sem MDF-e (sem placa/motorista)", r["sem_viagem"]["faturamento"], MOEDA),
+        ("Faturamento de CT-e sem MDF-e", r["sem_viagem"]["faturamento"], MOEDA),
+        ("  ...com placa/motorista lidos do próprio CT-e", r["placa_pelo_cte"]["faturamento"], MOEDA),
+        ("Faturamento sem placa identificada", r["sem_placa"]["faturamento"], MOEDA),
     ]
     for rotulo, valor, fmt in itens:
         ws.append([rotulo, valor])
@@ -109,13 +111,14 @@ def relatorio(db: Session, f: Filtros) -> bytes:
 
     aba = wb.create_sheet("CT-e")
     _cabecalho(aba, [("Número", 9), ("Emissão", 17), ("Chave", 48), ("Tomador", 32), ("Remetente", 30),
-                     ("Destinatário", 30), ("Rota", 44), ("Placa", 10), ("Motorista", 28), ("Valor", 14),
-                     ("ICMS", 12), ("Peso", 13), ("Produto", 22)])
+                     ("Destinatário", 30), ("Rota", 44), ("Placa", 10), ("Motorista", 28), ("Origem placa", 12),
+                     ("Valor", 14), ("ICMS", 12), ("Peso", 13), ("Produto", 22)])
     for c in db.scalars(analise.ctes(db, f)):
         aba.append([c.numero, c.emissao, c.chave, c.tomador_nome, c.remetente_nome, c.destinatario_nome, c.rota,
-                    c.placa, c.motorista_nome, float(c.valor_prestacao or 0), float(c.valor_icms or 0),
+                    c.placa, c.motorista_nome, {"mdfe": "MDF-e", "cte": "CT-e"}.get(c.origem_veiculo or "", ""),
+                    float(c.valor_prestacao or 0), float(c.valor_icms or 0),
                     float(c.peso_kg) if c.peso_kg is not None else None, c.produto])
-    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 10: MOEDA, 11: MOEDA, 12: KG})
+    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 11: MOEDA, 12: MOEDA, 13: KG})
 
     buf = io.BytesIO()
     wb.save(buf)

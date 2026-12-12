@@ -4,9 +4,11 @@ Regras:
 - CT-e entra no faturamento se estiver autorizado (cStat 100/150), sem evento de cancelamento, e não tiver sido
   substituído ou anulado por outro CT-e. CT-e de anulação (tpCTe 2) não soma.
 - Placa e motorista vêm do MDF-e autorizado mais recente que lista o CT-e; sem MDF-e, usa o que o próprio CT-e
-  informar (leiaute 3.0 ou observações).
+  informar (leiaute 3.0, ObsCont ou texto de observação; ver parsers/veiculo_cte.py). origem_veiculo diz qual.
 - Motorista da viagem: primeiro condutor do MDF-e, ou o último incluído por evento 110114.
 """
+
+import unicodedata
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -24,6 +26,11 @@ def rotulo_rota(mun_ini, uf_ini, mun_fim, uf_fim) -> str | None:
     a = f"{mun_ini or '?'}/{uf_ini or '?'}"
     b = f"{mun_fim or '?'}/{uf_fim or '?'}"
     return f"{a} → {b}"
+
+
+def _nome_chave(nome: str) -> str:
+    texto = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().upper()
+    return " ".join(texto.split())
 
 
 def vincular(db: Session) -> None:
@@ -63,6 +70,16 @@ def vincular(db: Session) -> None:
                 if c.chave_referenciada and c.tipo_cte == "2" and c.status_sefaz in AUTORIZADO
                 and c.chave not in cancelados}
 
+    # nome -> CPF dos motoristas conhecidos (MDF-e e CT-e que trazem CPF), para unificar quem vem só com o nome
+    cpf_por_nome: dict[str, str] = {}
+    for m in mdfes:
+        for cond in [*(m.condutores or []), inclusoes.get(m.chave) or {}]:
+            if cond.get("nome") and cond.get("cpf"):
+                cpf_por_nome.setdefault(_nome_chave(cond["nome"]), cond["cpf"])
+    for c in ctes:
+        if c.motorista_nome_xml and c.motorista_cpf_xml:
+            cpf_por_nome.setdefault(_nome_chave(c.motorista_nome_xml), c.motorista_cpf_xml)
+
     for c in ctes:
         if c.chave in cancelados:
             c.situacao = "cancelado"
@@ -78,13 +95,19 @@ def vincular(db: Session) -> None:
             c.situacao = "valido"
         c.rota = rotulo_rota(c.mun_inicio, c.uf_inicio, c.mun_fim, c.uf_fim)
         m = mdfe_do_cte.get(c.chave)
-        if m is not None:
-            c.mdfe_id, c.placa = m.id, m.placa
-            c.motorista_nome, cpf = m.motorista_nome, m.motorista_cpf
+        if m is not None:  # o MDF-e é o documento oficial do veículo da viagem: tem prioridade
+            c.mdfe_id, c.placa, c.origem_veiculo = m.id, m.placa, "mdfe"
+            if m.motorista_nome:
+                c.motorista_nome, cpf = m.motorista_nome, m.motorista_cpf
+            else:
+                c.motorista_nome, cpf = c.motorista_nome_xml, c.motorista_cpf_xml
         else:
             c.mdfe_id, c.placa = None, c.placa_xml
             c.motorista_nome, cpf = c.motorista_nome_xml, c.motorista_cpf_xml
-        c.motorista_chave = cpf or (c.motorista_nome.strip().upper() if c.motorista_nome else None)
+            c.origem_veiculo = "cte" if (c.placa_xml or c.motorista_nome_xml) else None
+        if not cpf and c.motorista_nome:
+            cpf = cpf_por_nome.get(_nome_chave(c.motorista_nome))
+        c.motorista_chave = cpf or (_nome_chave(c.motorista_nome) if c.motorista_nome else None)
     db.commit()
 
 
