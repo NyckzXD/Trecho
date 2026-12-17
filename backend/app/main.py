@@ -277,6 +277,14 @@ def agrupado(dimensao: str, ordem: str = "faturamento", limite: int = Query(500,
     return analise.agrupar(db, dimensao, f, ordem, limite)
 
 
+@app.get("/api/serie/{dimensao}")
+def serie(dimensao: str, escala: str = Query("mes", pattern="^(dia|mes)$"), top: int = Query(8, ge=1, le=24),
+          f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
+    if dimensao not in analise.DIMENSOES_SERIE:
+        raise HTTPException(400, f"Dimensão inválida. Use: {', '.join(analise.DIMENSOES_SERIE)}")
+    return analise.serie(db, dimensao, f, escala, top)
+
+
 @app.get("/api/viagens")
 def listar_viagens(situacao: str | None = "autorizado", busca: str | None = None, limite: int = Query(50, le=1000),
                    inicio_pag: int = 0, f: Filtros = Depends(filtros), db: Session = Depends(get_db)):

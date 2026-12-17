@@ -4,10 +4,19 @@ import { api, DIMENSAO, fmt, SITUACAO, type Dimensao, type Filtros } from "../ap
 import { BotaoExportar, Cabecalho, Erro, Kpi, useCarregar } from "../componentes";
 import type { Navegar } from "../App";
 import TabelaGrupo from "./TabelaGrupo";
+import GraficoTempo from "./GraficoTempo";
+import GradeSerie from "./GradeSerie";
 import { filtroDoGrupo } from "./selecao";
 
 const BLOCOS: Dimensao[] = ["placa", "motorista", "rota", "tomador"];
 const TOP = 8;
+
+/** Até ~2 meses de dados o gráfico abre por dia; acima disso, por mês. */
+function escalaPara(p?: { inicio: string | null; fim: string | null }): "dia" | "mes" {
+  if (!p?.inicio || !p.fim) return "dia";
+  const dias = (Date.parse(p.fim.slice(0, 10)) - Date.parse(p.inicio.slice(0, 10))) / 86_400_000;
+  return dias > 62 ? "mes" : "dia";
+}
 
 function Bloco({ d, filtros, setFiltros, navegar }: { d: Dimensao; filtros: Filtros; setFiltros: (f: Filtros) => void; navegar: Navegar }) {
   const { dados, erro } = useCarregar(() => api.agrupado(d, filtros), [d, JSON.stringify(filtros)]);
@@ -38,7 +47,6 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
 }) {
   const chave = JSON.stringify(filtros);
   const { dados: r, erro } = useCarregar(() => api.resumo(filtros), [chave]);
-  const meses = useCarregar(() => api.agrupado("mes", filtros), [chave]);
   const [ocupado, setOcupado] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
@@ -125,25 +133,13 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
         </>
       )}
       {barra}
+      <GraficoTempo filtros={filtros} setFiltros={setFiltros} escalaInicial={escalaPara(r?.periodo)} />
+      <GradeSerie filtros={filtros} setFiltros={setFiltros} escalaInicial={escalaPara(r?.periodo)} />
       <div className="grade-2">
         {BLOCOS.map((d) => (
           <Bloco key={d} d={d} filtros={filtros} setFiltros={setFiltros} navegar={navegar} />
         ))}
       </div>
-      {meses.dados && meses.dados.length > 0 && (
-        <section className="cartao">
-          <div className="cartao-topo">
-            <h2>Por mês</h2>
-            <button className="link" onClick={() => navegar("resumos", { dimensao: "dia" })}>
-              Ver por dia
-            </button>
-          </div>
-          <TabelaGrupo dimensao="mes" dados={meses.dados} onSelecionar={(g) => {
-            const f = filtroDoGrupo("mes", g, filtros);
-            if (f) setFiltros(f);
-          }} />
-        </section>
-      )}
       <p className="mudo pequeno rodape">
         Faturamento = soma do valor da prestação (vTPrest) dos CT-e autorizados, sem cancelados, substituídos ou anulados, pela data de emissão do CT-e. Placa e motorista vêm do
         MDF-e que transportou o CT-e; sem MDF-e, do que o próprio CT-e informar. Clique numa linha para filtrar.

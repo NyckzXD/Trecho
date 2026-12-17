@@ -249,3 +249,30 @@ def test_romaneio_agrupa_viagens_sem_mdfe(cli):
     assert grupos["Romaneio 00012345678 (sem MDF-e)"] == 300 and grupos["Sem MDF-e nem romaneio"] == 25
     assert cli.get("/api/ctes", params={"busca": "0001234"}).json()["total"] == 3
     assert cli.get("/api/relatorios/faturamento.xlsx").status_code == 200
+
+
+def test_serie_por_placa_no_tempo(cli):
+    placas = ["AAA1A11", "BBB2B22", "CCC3C33"]
+    docs = {}
+    for i, placa in enumerate(placas):
+        ch, x = _cte(10 + i, valor=str(100 * (i + 1)))
+        docs[f"c{i}.xml"] = x
+        docs[f"m{i}.xml"] = _mdfe(10 + i, placa, 0, [ch])[1]
+    _, solto = _cte(20, valor="250.00")                                         # sem MDF-e nem placa
+    docs["solto.xml"] = solto
+    _enviar(cli, docs)
+    s = cli.get("/api/serie/placa", params={"escala": "dia"}).json()
+    assert s["periodos"] == ["2026-11-03"]
+    por = {g["chave"]: g["valores"][0]["faturamento"] for g in s["grupos"]}
+    assert por == {"CCC3C33": 300, "BBB2B22": 200, "AAA1A11": 100, "-": 250}
+    # top 2: "sem placa" fica entre os principais; as outras duas placas vão para "Outros"
+    s = cli.get("/api/serie/placa", params={"top": 2}).json()
+    assert [g["chave"] for g in s["grupos"]] == ["CCC3C33", "-", "*"]
+    assert s["grupos"][-1]["outros"] == 2 and s["grupos"][-1]["valores"][0]["faturamento"] == 300
+    assert sum(g["valores"][0]["faturamento"] for g in s["grupos"]) == cli.get("/api/resumo").json()["faturamento"]
+    # top 1: "sem placa" vai para "Outros" junto com as outras placas
+    s = cli.get("/api/serie/placa", params={"top": 1}).json()
+    assert {g["chave"]: g["valores"][0]["faturamento"] for g in s["grupos"]} == {"CCC3C33": 300, "*": 550}
+    s = cli.get("/api/serie/placa", params={"top": 2, "escala": "mes"}).json()
+    assert s["periodos"] == ["2026-11"]
+    assert cli.get("/api/serie/dia").status_code == 400

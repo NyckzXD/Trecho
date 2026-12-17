@@ -48,6 +48,19 @@ export interface Grupo {
   ultima: string | null;
 }
 
+export interface PontoSerie {
+  faturamento: number;
+  ctes: number;
+  viagens: number;
+  peso_kg: number;
+}
+
+export interface Serie {
+  escala: "dia" | "mes";
+  periodos: string[];
+  grupos: { chave: string; rotulo: string; outros?: number; faturamento: number; ctes: number; viagens: number; peso_kg: number; valores: PontoSerie[] }[];
+}
+
 export interface Viagem {
   ref: string; // "M<id>" (MDF-e) ou "R<romaneio>"
   tipo: "mdfe" | "romaneio";
@@ -176,6 +189,7 @@ export const api = {
   opcoes: () => req<Opcoes>("/api/opcoes"),
   resumo: (f: Filtros) => req<Resumo>(`/api/resumo${qs({ ...f })}`),
   agrupado: (d: Dimensao, f: Filtros, extra: Params = {}) => req<Grupo[]>(`/api/agrupado/${d}${qs({ ...f, ...extra })}`),
+  serie: (d: Dimensao, escala: "dia" | "mes", f: Filtros, top = 8) => req<Serie>(`/api/serie/${d}${qs({ ...f, escala, top })}`),
   viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem>>(`/api/viagens${qs({ ...f, ...extra })}`),
   viagem: (ref: string) => req<ViagemDetalhe>(`/api/viagens/${encodeURIComponent(ref)}`),
   ctes: (f: Filtros, extra: Params = {}) => req<Pagina<Cte>>(`/api/ctes${qs({ ...f, ...extra })}`),

@@ -166,6 +166,72 @@ def agrupar(db: Session, dimensao: str, f: Filtros, ordem: str = "faturamento", 
     return saida[:limite]
 
 
+DIMENSOES_SERIE = ("placa", "motorista", "rota", "tomador", "uf_destino", "uf_origem", "emitente")
+
+
+def _periodos(primeiro: str, ultimo: str, escala: str) -> list[str]:
+    """Todos os dias (AAAA-MM-DD) ou meses (AAAA-MM) de primeiro a último, sem pular os vazios."""
+    saida = []
+    if escala == "dia":
+        d, fim = date.fromisoformat(primeiro), date.fromisoformat(ultimo)
+        while d <= fim and len(saida) < 3700:
+            saida.append(d.isoformat())
+            d += timedelta(days=1)
+    else:
+        a, m = map(int, primeiro.split("-"))
+        while f"{a}-{m:02d}" <= ultimo and len(saida) < 600:
+            saida.append(f"{a}-{m:02d}")
+            a, m = (a + 1, 1) if m == 12 else (a, m + 1)
+    return saida
+
+
+def serie(db: Session, dimensao: str, f: Filtros, escala: str = "mes", top: int = 8) -> dict:
+    """Faturamento de cada grupo (placa, motorista...) ao longo do tempo: os `top` maiores e o resto somado em "Outros"."""
+    ranking = agrupar(db, dimensao, f)
+    principais, resto = ranking[:top], ranking[top:]
+    chave, _ = DIMENSOES[dimensao]
+    periodo = (_dia() if escala == "dia" else _mes()).label("periodo")
+    tem_nulo = any(g["chave"] == "-" for g in principais)
+    escolhidas = [g["chave"] for g in principais if g["chave"] != "-"]
+    grupo = chave.label("grupo")
+    q = _base(f).add_columns(
+        grupo, periodo, func.coalesce(func.sum(Cte.valor_prestacao), 0), func.count(Cte.id),
+        func.count(distinct(Cte.viagem_chave)), func.coalesce(func.sum(Cte.peso_kg), 0),
+    ).group_by(text("grupo"), text("periodo"))
+    # NOT IN deixa de fora os CT-e sem chave (NULL): eles entram no "resto" só se "-" não estiver entre os principais.
+    fora = chave.not_in(escolhidas) if escolhidas else chave.is_not(None)
+    resto_cond = fora if tem_nulo else or_(fora, chave.is_(None))
+    if resto:
+        dentro = chave.in_(escolhidas)
+        q = q.where(or_(dentro, chave.is_(None)) if tem_nulo else dentro)
+    valores: dict[str, dict[str, dict]] = {}
+    def guardar(g, p, fat, ctes, viagens, peso):
+        valores.setdefault(g, {})[p] = {"faturamento": _f(fat), "ctes": ctes, "viagens": viagens, "peso_kg": _f(peso)}
+    for g, p, fat, ctes, viagens, peso in db.execute(q).all():
+        guardar(str(g) if g is not None else "-", p, fat, ctes, viagens, peso)
+    grupos = [{k: g[k] for k in ("chave", "rotulo", "faturamento", "ctes", "viagens", "peso_kg")} for g in principais]
+    if resto:
+        q2 = _base(f).add_columns(
+            periodo, func.coalesce(func.sum(Cte.valor_prestacao), 0), func.count(Cte.id),
+            func.count(distinct(Cte.viagem_chave)), func.coalesce(func.sum(Cte.peso_kg), 0),
+        ).where(resto_cond)
+        for p, fat, ctes, viagens, peso in db.execute(q2.group_by(text("periodo"))).all():
+            guardar("*", p, fat, ctes, viagens, peso)
+        grupos.append({
+            "chave": "*", "rotulo": f"Outros {len(resto)}", "outros": len(resto),
+            "faturamento": sum(g["faturamento"] for g in resto), "ctes": sum(g["ctes"] for g in resto),
+            "viagens": sum(g["viagens"] for g in resto),
+            "peso_kg": sum(g["peso_kg"] for g in resto),
+        })
+    todos = sorted({p for v in valores.values() for p in v if p})
+    periodos = _periodos(todos[0], todos[-1], escala) if todos else []
+    vazio = {"faturamento": 0.0, "ctes": 0, "viagens": 0, "peso_kg": 0.0}
+    for g in grupos:
+        v = valores.get(g["chave"], {})
+        g["valores"] = [v.get(p, vazio) for p in periodos]
+    return {"escala": escala, "periodos": periodos, "grupos": grupos}
+
+
 def _rota_mdfe(m: Mdfe) -> str:
     origem = (m.municipios_carregamento or [None])[0]
     destino = (m.municipios_descarga or [None])[-1]
