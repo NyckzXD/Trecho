@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros, type Grupo, type Serie } from "../api";
 import { Erro, useCarregar } from "../componentes";
-import { coluna, escalaY, formatar, MEDIDAS, rotuloX, useLargura, type Escala, type Medida } from "../graficos";
+import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 import { filtroDoGrupo } from "./selecao";
 
 const DIMENSOES: { id: Dimensao; rotulo: string; plural: string }[] = [
@@ -16,13 +16,14 @@ const ALTURA = 76;
 type GrupoSerie = Serie["grupos"][number];
 
 /** Um minigráfico: colunas (ou linha, com muitos dias) de um grupo, na escala comum a todos. */
-function Mini({ g, periodos, escala, medida, topo, nomeOutros, onFiltrarGrupo, onFiltrarPeriodo }: {
+function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltrarGrupo, onFiltrarPeriodo }: {
   g: GrupoSerie;
   periodos: string[];
   escala: Escala;
   medida: Medida;
   topo: number;
   nomeOutros: string;
+  geracao: number;
   onFiltrarGrupo?: () => void;
   onFiltrarPeriodo?: (periodo: string) => void;
 }) {
@@ -70,15 +71,19 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, onFiltrarGrupo, o
             <line x1={0} x2={largura} y1={y(topo)} y2={y(topo)} className="grade" />
             {foco != null && <rect x={banda * foco} y={0} width={banda} height={ALTURA} className="faixa-foco" />}
             <line x1={0} x2={largura} y1={ALTURA - 0.5} y2={ALTURA - 0.5} className="eixo" />
-            {emLinha ? (
-              <>
-                <path d={`${linha}L${cx(n - 1)},${ALTURA}L${cx(0)},${ALTURA}Z`} className="serie-area" />
-                <path d={linha} className="serie-linha" />
-                {foco != null && <circle cx={cx(foco)} cy={y(valores[foco])} r={3.5} className="serie-ponto" />}
-              </>
-            ) : (
-              valores.map((v, i) => <path key={periodos[i]} d={coluna(cx(i) - larguraCol / 2, y(v), larguraCol, ALTURA)} className="serie-coluna" />)
-            )}
+            <g key={geracao}>
+              {emLinha ? (
+                <>
+                  <path d={`${linha}L${cx(n - 1)},${ALTURA}L${cx(0)},${ALTURA}Z`} className="serie-area" />
+                  <path d={linha} pathLength={1} className="serie-linha" />
+                </>
+              ) : (
+                valores.map((v, i) => (
+                  <path key={periodos[i]} d={coluna(cx(i) - larguraCol / 2, y(v), larguraCol, ALTURA)} className="serie-coluna" style={atrasoColuna(i, n)} />
+                ))
+              )}
+            </g>
+            {emLinha && foco != null && <circle cx={cx(foco)} cy={y(valores[foco])} r={3.5} className="serie-ponto" />}
           </svg>
         )}
       </div>
@@ -115,6 +120,7 @@ export default function GradeSerie({ filtros, setFiltros, escalaInicial }: {
   const periodos = dados?.periodos ?? [];
   const max = Math.max(0, ...grupos.flatMap((g) => g.valores.map((v) => v[medida])));
   const { topo } = escalaY(max);
+  const geracao = useGeracao([dados, medida]);
   const comoGrupo = (chave: string) => ({ chave }) as Grupo;
 
   return (
@@ -169,6 +175,7 @@ export default function GradeSerie({ filtros, setFiltros, escalaInicial }: {
                   medida={medida}
                   topo={topo}
                   nomeOutros={info.plural}
+                  geracao={geracao}
                   onFiltrarGrupo={filtravel ? () => setFiltros(filtroDoGrupo(dimensao, comoGrupo(g.chave), filtros)!) : undefined}
                   onFiltrarPeriodo={(p) => {
                     const base = filtravel ? filtroDoGrupo(dimensao, comoGrupo(g.chave), filtros)! : filtros;

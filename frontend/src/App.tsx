@@ -43,10 +43,10 @@ export default function App() {
       <nav className="lateral" aria-label="Principal">
         <div className="marca">
           <span className="logo" aria-hidden="true">
-            AF
+            T
           </span>
           <div>
-            <strong>Analisador de Fretes</strong>
+            <strong>Trecho</strong>
             <small>CT-e · MDF-e</small>
           </div>
         </div>

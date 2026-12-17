@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title Analisador de Faturamento CT-e / MDF-e
+title Trecho - faturamento CT-e / MDF-e
 cd /d "%~dp0"
 
 set PORTA=8765
@@ -9,7 +9,7 @@ set URL=http://127.0.0.1:%PORTA%
 set PY=backend\.venv\Scripts\python.exe
 
 echo.
-echo  Analisador de Faturamento CT-e / MDF-e
+echo  Trecho - faturamento CT-e / MDF-e
 echo  ======================================
 echo.
 

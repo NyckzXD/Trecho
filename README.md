@@ -1,4 +1,4 @@
-# Analisador de Faturamento — CT-e e MDF-e
+# Trecho — faturamento da frota a partir de CT-e e MDF-e
 
 Importa os XMLs de CT-e, MDF-e e seus eventos e mostra o faturamento por placa, motorista, rota, cliente e período.
 Não precisa de planilha: tudo vem dos XMLs.

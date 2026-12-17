@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import { fmt } from "./api";
 
 export type Escala = "dia" | "mes";
@@ -55,4 +55,16 @@ export function coluna(x: number, y: number, w: number, base: number) {
   const r = Math.min(4, w / 2, base - y);
   if (base - y < 0.5) return "";
   return `M${x},${base}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${y + r}V${base}Z`;
+}
+
+/** Número que muda quando os dados mudam: usado como `key` das marcas para a animação de entrada tocar de novo. */
+export function useGeracao(deps: unknown[]) {
+  const ref = useRef(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => ++ref.current, deps);
+}
+
+/** Atraso em cascata da coluna i de n: a animação inteira dura no máximo ~350ms a mais que uma coluna só. */
+export function atrasoColuna(i: number, n: number): CSSProperties {
+  return { animationDelay: `${Math.round(i * Math.min(40, 350 / Math.max(n, 1)))}ms` };
 }

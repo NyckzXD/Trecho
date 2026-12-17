@@ -3,7 +3,7 @@ import { api, fmt, type Filtros, type Grupo } from "../api";
 import { Erro, useCarregar } from "../componentes";
 import TabelaGrupo from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
-import { coluna, escalaY, formatar, MEDIDAS, rotuloX, useLargura, type Escala, type Medida } from "../graficos";
+import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 
 const ALTURA = 260;
 const M = { topo: 24, dir: 12, base: 28, esq: 72 };
@@ -60,6 +60,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
   const valores = pontos.map((g) => g[medida] as number);
   const max = Math.max(0, ...valores);
   const { topo, passo } = escalaY(max);
+  const geracao = useGeracao([dados, medida]);
   const comValor = valores.filter((v) => v > 0);
   const media = comValor.length ? valores.reduce((a, b) => a + b, 0) / pontos.length : 0;
 
@@ -167,19 +168,23 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
                   ) : null,
                 )}
                 {foco != null && <rect x={M.esq + banda * foco} y={M.topo} width={banda} height={plotH} className="faixa-foco" />}
-                {emLinha ? (
-                  <>
-                    <path d={area} className="serie-area" />
-                    <path d={linha} className="serie-linha" />
-                  </>
-                ) : (
-                  pontos.map((p, i) => <path key={p.chave} d={coluna(cx(i) - larguraCol / 2, y(valores[i]), larguraCol, base)} className="serie-coluna" />)
-                )}
-                {media > 0 && <line x1={M.esq} x2={larg - M.dir} y1={y(media)} y2={y(media)} className="linha-media" />}
+                <g key={`marcas-${geracao}`}>
+                  {emLinha ? (
+                    <>
+                      <path d={area} className="serie-area" />
+                      <path d={linha} pathLength={1} className="serie-linha" />
+                    </>
+                  ) : (
+                    pontos.map((p, i) => (
+                      <path key={p.chave} d={coluna(cx(i) - larguraCol / 2, y(valores[i]), larguraCol, base)} className="serie-coluna" style={atrasoColuna(i, n)} />
+                    ))
+                  )}
+                  {media > 0 && <line x1={M.esq} x2={larg - M.dir} y1={y(media)} y2={y(media)} className="linha-media" />}
+                </g>
                 {emLinha && foco != null && <line x1={cx(foco)} x2={cx(foco)} y1={M.topo} y2={base} className="mira" />}
                 {emLinha && foco != null && <circle cx={cx(foco)} cy={y(valores[foco])} r={4.5} className="serie-ponto" />}
                 {max > 0 && foco == null && (
-                  <text x={Math.min(Math.max(cx(iMax), M.esq + 40), larg - M.dir - 40)} y={y(max) - 8} textAnchor="middle" className="rotulo-direto">
+                  <text key={`maximo-${geracao}`} x={Math.min(Math.max(cx(iMax), M.esq + 40), larg - M.dir - 40)} y={y(max) - 8} textAnchor="middle" className="rotulo-direto">
                     {formatar(medida, max, true)}
                   </text>
                 )}

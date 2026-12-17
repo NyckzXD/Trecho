@@ -300,3 +300,31 @@ button.mini-nome:hover { color: var(--primaria); text-decoration: underline; tex
 .mini-area svg { display: block; }
 .mini-rodape { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--mudo); margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
 .mini-rodape .forte { color: var(--texto); }
+
+/* ---------- animações ---------- */
+html { scroll-behavior: smooth; }
+
+/* entrada ao rolar (ver revelar.ts); "translate" não briga com transform de outros estilos */
+.revelar {
+  opacity: 0; translate: 0 16px;
+  transition: opacity 0.55s ease var(--atraso, 0ms), translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) var(--atraso, 0ms), box-shadow 0.15s, background 0.15s, border-color 0.15s;
+}
+.revelar.revelado { opacity: 1; translate: 0 0; }
+
+/* gráficos: colunas crescem da base, linha se desenha, área e média aparecem depois */
+@keyframes crescer { from { transform: scaleY(0); } }
+@keyframes desenhar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes surgir { from { opacity: 0; } }
+@keyframes dica-entrar { from { opacity: 0; translate: 0 4px; } }
+.grafico .serie-coluna { transform-box: fill-box; transform-origin: 50% 100%; animation: crescer 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.grafico .serie-linha { stroke-dasharray: 1; animation: desenhar 0.9s ease-out both; }
+.grafico .serie-area { animation: surgir 0.6s ease-out 0.35s both; }
+.grafico .linha-media, .grafico .rotulo-direto { animation: surgir 0.4s ease-out 0.45s both; }
+.grafico .faixa-foco { transition: x 0.12s ease-out; }
+.grafico .serie-ponto { animation: surgir 0.12s ease-out; }
+.dica { animation: dica-entrar 0.14s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

@@ -1,4 +1,4 @@
-"""API do Analisador de Faturamento — lê XMLs de CT-e e MDF-e e gera resumos por placa, motorista, rota e período."""
+"""API do Trecho — lê XMLs de CT-e e MDF-e e gera resumos por placa, motorista, rota e período."""
 
 import hashlib
 import io
@@ -30,7 +30,7 @@ MAX_XML = 5 * 1024 * 1024
 
 migrar()
 
-app = FastAPI(title="Analisador de Faturamento CT-e/MDF-e", version="0.2.0")
+app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
