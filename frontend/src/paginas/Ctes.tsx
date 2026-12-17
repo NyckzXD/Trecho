@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, fmt, FONTE_CTE, SITUACAO, type Cte, type Filtros } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+import { BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
 
@@ -78,7 +78,7 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const [inicio, setInicio] = useState(0);
   const [aberto, setAberto] = useState<Cte | null>(null);
-  const { dados, erro, carregando } = useCarregar(
+  const { dados, erro, carregando, recarregar } = useCarregar(
     () => api.ctes(filtros, { situacao: situacao === "todos" ? "" : situacao, busca: buscaAplicada, limite: LIMITE, inicio_pag: inicio }),
     [JSON.stringify(filtros), situacao, buscaAplicada, inicio],
   );
@@ -108,10 +108,11 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
           <input type="search" placeholder="Número, chave, cliente, placa…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar CT-e" />
         </form>
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
       {dados && dados.itens.length === 0 && !carregando && <Vazio>Nenhum CT-e no filtro atual.</Vazio>}
       {dados && dados.itens.length > 0 && (
-        <div className="tabela-envolve">
+        <div className={`tabela-envolve ${carregando ? "recarregando" : ""}`} aria-busy={carregando || undefined}>
           <table className="tabela">
             <thead>
               <tr>
@@ -129,7 +130,9 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
               {dados.itens.map((c) => (
                 <tr key={c.id} className={`clicavel ${c.situacao !== "valido" ? "riscado" : ""}`} onClick={() => setAberto(c)}>
                   <td className="nowrap">
-                    {c.numero}
+                    <button className="celula-acao forte" onClick={(e) => (e.stopPropagation(), setAberto(c))} aria-label={`Abrir CT-e ${c.numero}`}>
+                      {c.numero}
+                    </button>
                     {c.situacao !== "valido" && <div className="pequeno txt-alerta">{SITUACAO[c.situacao]}</div>}
                   </td>
                   <td className="nowrap">{fmt.data(c.emissao)}</td>

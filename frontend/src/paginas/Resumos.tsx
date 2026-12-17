@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros } from "../api";
-import { BotaoExportar, Cabecalho, Erro, useCarregar, Vazio } from "../componentes";
+import { BotaoExportar, Cabecalho, Erro, Esqueleto, useCarregar, Vazio } from "../componentes";
 import type { Navegar } from "../App";
 import TabelaGrupo, { ordenar, type Ordem } from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
@@ -15,7 +15,7 @@ export default function Resumos({ barra, filtros, setFiltros, dimensao, setDimen
   const [ordem, setOrdem] = useState<Ordem>(cronologico ? "rotulo" : "faturamento");
   // guarda de qual aba vieram os dados: ao trocar de aba, não mostra (nem ordena) as linhas da aba anterior
   const carga = useCarregar(() => api.agrupado(dimensao, filtros).then((linhas) => ({ dimensao, linhas })), [dimensao, JSON.stringify(filtros)]);
-  const { erro } = carga;
+  const { erro, recarregar } = carga;
   const dados = carga.dados?.dimensao === dimensao ? carga.dados.linhas : null;
   const carregando = carga.carregando || !dados;
   const total = dados?.reduce((s, g) => s + g.faturamento, 0) ?? 0;
@@ -44,7 +44,8 @@ export default function Resumos({ barra, filtros, setFiltros, dimensao, setDimen
           </button>
         ))}
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
       {dados && dados.length === 0 && !carregando && <Vazio>Nenhum CT-e no filtro atual.</Vazio>}
       {dados && dados.length > 0 && (
         <TabelaGrupo
@@ -52,6 +53,7 @@ export default function Resumos({ barra, filtros, setFiltros, dimensao, setDimen
           dados={ordenar(dados, ordem, cronologico)}
           ordem={ordem}
           setOrdem={setOrdem}
+          recarregando={carga.carregando}
           onSelecionar={dimensao === "viagem" ? undefined : (g) => {
             const f = filtroDoGrupo(dimensao, g, filtros);
             if (f) setFiltros(f);

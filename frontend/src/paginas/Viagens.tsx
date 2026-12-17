@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, fmt, SITUACAO, type Filtros, type Viagem } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+import { BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
 
 const nomeViagem = (v: Viagem) => (v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`);
 
 function DetalheViagem({ id, onFechar }: { id: string | null; onFechar: () => void }) {
-  const { dados: v } = useCarregar(() => (id ? api.viagem(id) : Promise.resolve(null)), [id]);
+  const { dados: v, erro, recarregar } = useCarregar(() => (id ? api.viagem(id) : Promise.resolve(null)), [id]);
   return (
     <Gaveta aberta={id !== null} onFechar={onFechar} titulo={v && v.ref === id ? `Viagem · ${nomeViagem(v)}` : "Viagem"}>
+      <Erro msg={erro} onTentar={recarregar} />
+      {!erro && !(v && v.ref === id) && <Esqueleto tipo="tabela" linhas={8} />}
       {v && v.ref === id && (
         <>
           <div className="destaque-valor">
@@ -103,7 +105,7 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const [inicio, setInicio] = useState(0);
   const [aberta, setAberta] = useState<string | null>(null);
-  const { dados, erro, carregando } = useCarregar(
+  const { dados, erro, carregando, recarregar } = useCarregar(
     () => api.viagens(filtros, { busca: buscaAplicada, limite: LIMITE, inicio_pag: inicio }),
     [JSON.stringify(filtros), buscaAplicada, inicio],
   );
@@ -122,10 +124,11 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
         </form>
         <span className="mudo pequeno">O período filtra pela emissão do MDF-e (nos romaneios, pela emissão dos CT-e). Filtros de cliente e rota não se aplicam aos MDF-e.</span>
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
       {dados && dados.itens.length === 0 && !carregando && <Vazio>Nenhuma viagem no filtro atual.</Vazio>}
       {dados && dados.itens.length > 0 && (
-        <div className="tabela-envolve">
+        <div className={`tabela-envolve ${carregando ? "recarregando" : ""}`} aria-busy={carregando || undefined}>
           <table className="tabela">
             <thead>
               <tr>
@@ -143,7 +146,9 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
               {dados.itens.map((v) => (
                 <tr key={v.ref} className="clicavel" onClick={() => setAberta(v.ref)}>
                   <td className="nowrap">
-                    {nomeViagem(v)}
+                    <button className="celula-acao forte" onClick={(e) => (e.stopPropagation(), setAberta(v.ref))} aria-label={`Abrir viagem ${nomeViagem(v)}`}>
+                      {nomeViagem(v)}
+                    </button>
                     {v.tipo === "mdfe" && !v.encerrado && <div className="pequeno mudo">em aberto</div>}
                     {v.tipo === "romaneio" && <div className="pequeno mudo">sem MDF-e</div>}
                   </td>

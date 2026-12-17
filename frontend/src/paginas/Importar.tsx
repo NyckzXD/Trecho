@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { api, fmt, type Importacao } from "../api";
 import { Cabecalho, Erro } from "../componentes";
 import type { Navegar } from "../App";
@@ -11,6 +11,17 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
   const [resultados, setResultados] = useState<Importacao[]>([]);
 
   const [progresso, setProgresso] = useState<string | null>(null);
+
+  // Recarregar ou fechar a aba no meio do envio interrompe a importação: o navegador pede confirmação.
+  useEffect(() => {
+    if (!ocupado) return;
+    const avisar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [ocupado]);
 
   const enviar = async (arquivos: File[]) => {
     if (!arquivos.length) return;
@@ -54,7 +65,9 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
         <button className="btn primario" disabled={ocupado} onClick={() => input.current?.click()}>
           {ocupado ? "Processando…" : "Escolher arquivos"}
         </button>
-        {progresso && <p className="mudo">{progresso}</p>}
+        <p className="mudo" role="status">
+          {progresso ?? (ocupado ? "Enviando… não feche nem recarregue esta aba." : "")}
+        </p>
         <input
           ref={input}
           type="file"
