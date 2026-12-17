@@ -5,6 +5,14 @@ Não precisa de planilha: tudo vem dos XMLs.
 
 **Stack:** React + Vite (frontend) · FastAPI + SQLAlchemy (backend) · PostgreSQL (SQLite em desenvolvimento).
 
+
+## Jeito mais fácil de abrir
+
+Dê dois cliques em **`iniciar.bat`**. Na primeira vez ele instala o que falta (leva alguns minutos e precisa de
+internet, do Python 3.11+ e do Node.js) e depois abre o sistema no navegador em http://127.0.0.1:8765.
+Deixe a janela preta aberta enquanto usa; fechá-la encerra o sistema. Se o sistema já estiver aberto, o .bat só
+abre o navegador. Quando o código das telas muda, ele recompila sozinho.
+
 ## Como rodar
 
 Primeira vez (instala as dependências):
@@ -51,6 +59,9 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
   No leiaute 4.00 o CT-e não tem mais campos de veículo, por isso a leitura do texto. Se nada for encontrado, o
   CT-e aparece como "Placa não identificada". Quando há MDF-e, ele tem prioridade; se o CT-e informar outra
   placa, o detalhe do CT-e mostra a divergência.
+- **Viagem** = o MDF-e. CT-e sem MDF-e que trazem o número de romaneio (`ObsCont` com `xCampo` "Romaneio") são
+  agrupados numa viagem por romaneio, que aparece em Viagens e conta nas médias por viagem. Romaneio não traz
+  placa: ela só aparece se o próprio CT-e informar ou quando o MDF-e for importado (aí o MDF-e passa a valer).
 - Motorista que vem só com o nome é ligado ao CPF quando esse nome já apareceu com CPF (num MDF-e ou CT-e).
 - **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.

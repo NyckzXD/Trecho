@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { api, fmt, SITUACAO, type Filtros } from "../api";
+import { api, fmt, SITUACAO, type Filtros, type Viagem } from "../api";
 import { BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
 
-function DetalheViagem({ id, onFechar }: { id: number | null; onFechar: () => void }) {
+const nomeViagem = (v: Viagem) => (v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`);
+
+function DetalheViagem({ id, onFechar }: { id: string | null; onFechar: () => void }) {
   const { dados: v } = useCarregar(() => (id ? api.viagem(id) : Promise.resolve(null)), [id]);
   return (
-    <Gaveta aberta={id !== null} onFechar={onFechar} titulo={v && v.id === id ? `Viagem · MDF-e ${v.numero}` : "Viagem"}>
-      {v && v.id === id && (
+    <Gaveta aberta={id !== null} onFechar={onFechar} titulo={v && v.ref === id ? `Viagem · ${nomeViagem(v)}` : "Viagem"}>
+      {v && v.ref === id && (
         <>
           <div className="destaque-valor">
             <span className="mudo pequeno">Faturamento da viagem</span>
@@ -18,8 +20,14 @@ function DetalheViagem({ id, onFechar }: { id: number | null; onFechar: () => vo
               {v.ctes} CT-e{v.ctes_declarados != null && v.ctes_declarados !== v.ctes ? ` (o MDF-e declara ${v.ctes_declarados})` : ""}
             </span>
           </div>
+          {v.tipo === "romaneio" && (
+            <p className="aviso neutro pequeno">
+              Sem MDF-e importado: estes CT-e foram agrupados pelo número de romaneio informado neles. Placa e motorista só aparecem
+              se o próprio CT-e informar; importe o MDF-e da viagem para completá-los.
+            </p>
+          )}
           <dl className="campos">
-            <dt>Emissão</dt>
+            <dt>{v.tipo === "romaneio" ? "Primeiro CT-e" : "Emissão"}</dt>
             <dd>{fmt.dataHora(v.emissao)}</dd>
             <dt>Placa</dt>
             <dd className="mono">
@@ -40,13 +48,17 @@ function DetalheViagem({ id, onFechar }: { id: number | null; onFechar: () => vo
             <dd>
               {fmt.ton(v.peso_kg)} · {fmt.moeda(v.valor_carga)} em mercadorias
             </dd>
-            <dt>Situação</dt>
-            <dd>
-              {SITUACAO[v.situacao] ?? v.situacao}
-              {v.encerrado ? " · encerrado" : " · não encerrado"}
-            </dd>
-            <dt>Chave</dt>
-            <dd className="mono pequeno">{fmt.chave(v.chave)}</dd>
+            {v.tipo === "mdfe" && (
+              <>
+                <dt>Situação</dt>
+                <dd>
+                  {SITUACAO[v.situacao] ?? v.situacao}
+                  {v.encerrado ? " · encerrado" : " · não encerrado"}
+                </dd>
+                <dt>Chave</dt>
+                <dd className="mono pequeno">{fmt.chave(v.chave)}</dd>
+              </>
+            )}
           </dl>
           <h3>CT-e da viagem</h3>
           <div className="tabela-envolve">
@@ -90,7 +102,7 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
   const [busca, setBusca] = useState("");
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const [inicio, setInicio] = useState(0);
-  const [aberta, setAberta] = useState<number | null>(null);
+  const [aberta, setAberta] = useState<string | null>(null);
   const { dados, erro, carregando } = useCarregar(
     () => api.viagens(filtros, { busca: buscaAplicada, limite: LIMITE, inicio_pag: inicio }),
     [JSON.stringify(filtros), buscaAplicada, inicio],
@@ -100,15 +112,15 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
     <>
       <Cabecalho
         titulo="Viagens"
-        sub={dados ? `${fmt.numero(dados.total)} viagens (MDF-e autorizados) · ${fmt.moeda(dados.faturamento)}` : undefined}
+        sub={dados ? `${fmt.numero(dados.total)} viagens (MDF-e autorizados e romaneios sem MDF-e) · ${fmt.moeda(dados.faturamento)}` : undefined}
         acoes={<BotaoExportar href={api.urlExcel(filtros)} />}
       />
       {barra}
       <div className="filtros">
         <form className="busca" onSubmit={(e) => (e.preventDefault(), setBuscaAplicada(busca), setInicio(0))}>
-          <input type="search" placeholder="Número do MDF-e, placa, motorista…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar viagem" />
+          <input type="search" placeholder="Número do MDF-e, romaneio, placa, motorista…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar viagem" />
         </form>
-        <span className="mudo pequeno">O período filtra pela data de emissão do MDF-e. Filtros de cliente e rota não se aplicam aqui.</span>
+        <span className="mudo pequeno">O período filtra pela emissão do MDF-e (nos romaneios, pela emissão dos CT-e). Filtros de cliente e rota não se aplicam aos MDF-e.</span>
       </div>
       <Erro msg={erro} />
       {dados && dados.itens.length === 0 && !carregando && <Vazio>Nenhuma viagem no filtro atual.</Vazio>}
@@ -117,7 +129,7 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
           <table className="tabela">
             <thead>
               <tr>
-                <th>MDF-e</th>
+                <th>Viagem</th>
                 <th>Saída</th>
                 <th>Placa</th>
                 <th>Motorista</th>
@@ -129,10 +141,11 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
             </thead>
             <tbody>
               {dados.itens.map((v) => (
-                <tr key={v.id} className="clicavel" onClick={() => setAberta(v.id)}>
+                <tr key={v.ref} className="clicavel" onClick={() => setAberta(v.ref)}>
                   <td className="nowrap">
-                    {v.numero}
-                    {!v.encerrado && <div className="pequeno mudo">em aberto</div>}
+                    {nomeViagem(v)}
+                    {v.tipo === "mdfe" && !v.encerrado && <div className="pequeno mudo">em aberto</div>}
+                    {v.tipo === "romaneio" && <div className="pequeno mudo">sem MDF-e</div>}
                   </td>
                   <td className="nowrap">{fmt.dataHora(v.inicio_viagem ?? v.emissao)}</td>
                   <td className="mono nowrap">{v.placa ?? "—"}</td>

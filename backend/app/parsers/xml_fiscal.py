@@ -57,6 +57,7 @@ class CteLido:
     motorista_nome: str | None = None
     motorista_cpf: str | None = None
     fonte_veiculo: str | None = None
+    romaneio: str | None = None       # ObsCont xCampo "Romaneio": agrupa os CT-e de uma carga
     componentes: dict[str, str] = field(default_factory=dict)
     chaves_nfe: list[str] = field(default_factory=list)
     chave_referenciada: str | None = None  # CT-e substituído / anulado / complementado
@@ -185,6 +186,15 @@ def ler_xml(conteudo: bytes) -> Leitura:
     raise XmlNaoReconhecido(f"Não é CT-e nem MDF-e (raiz <{raiz.tag}>)")
 
 
+def _romaneio(inf) -> str | None:
+    for obs in inf.findall("compl/ObsCont"):
+        if "ROMANEIO" in apenas_alfanum(obs.get("xCampo") or "").upper():
+            valor = (_txt(obs, "xTexto") or "").strip()
+            if valor and valor.strip("0"):
+                return valor[:60]
+    return None
+
+
 def _ler_cte(raiz, inf) -> CteLido:
     ide = inf.find("ide")
     emit, rem, dest = inf.find("emit"), inf.find("rem"), inf.find("dest")
@@ -234,7 +244,7 @@ def _ler_cte(raiz, inf) -> CteLido:
         valor_receber=para_decimal(_txt(inf, "vPrest/vRec")),
         valor_icms=icms, valor_carga=carga, peso_kg=peso, produto=produto,
         placa=veiculo.placa, motorista_nome=veiculo.motorista_nome, motorista_cpf=veiculo.motorista_cpf,
-        fonte_veiculo=veiculo.fonte,
+        fonte_veiculo=veiculo.fonte, romaneio=_romaneio(inf),
         componentes={(_txt(c, "xNome") or "?"): _txt(c, "vComp") for c in inf.findall("vPrest/Comp")},
         chaves_nfe=nfes, chave_referenciada=apenas_alfanum(ref) or None,
         status_sefaz=status, protocolo=protocolo,

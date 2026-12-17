@@ -105,6 +105,8 @@ def vincular(db: Session) -> None:
             c.mdfe_id, c.placa = None, c.placa_xml
             c.motorista_nome, cpf = c.motorista_nome_xml, c.motorista_cpf_xml
             c.origem_veiculo = "cte" if (c.placa_xml or c.motorista_nome_xml) else None
+        # viagem: o MDF-e; sem MDF-e, o romaneio da carga (quando o CT-e informa)
+        c.viagem_chave = f"M{c.mdfe_id}" if c.mdfe_id else (f"R{c.romaneio}" if c.romaneio else None)
         if not cpf and c.motorista_nome:
             cpf = cpf_por_nome.get(_nome_chave(c.motorista_nome))
         c.motorista_chave = cpf or (_nome_chave(c.motorista_nome) if c.motorista_nome else None)

@@ -6,6 +6,7 @@ Casos especiais incluídos de propósito:
 - um CT-e substituído por outro (tpCTe 3): só o substituto conta;
 - CT-e sem MDF-e (faturamento sem placa/motorista);
 - troca de motorista no meio da viagem (evento 110114);
+- romaneio (ObsCont "Romaneio") nos CT-e de ~70% das cargas, inclusive nas sem MDF-e;
 - placa/motorista no próprio CT-e em formatos variados (xObs, ObsCont), inclusive em CT-e sem MDF-e e um caso
   em que o CT-e informa placa diferente da do MDF-e.
 """
@@ -169,6 +170,7 @@ def gerar() -> dict[str, bytes]:
             motorista = titular[placa] if rnd.random() > 0.12 else MOTORISTAS[-1]
             saida = dia + timedelta(hours=rnd.randint(0, 6))
             sem_manifesto = rnd.random() < 0.06  # carga fracionada sem MDF-e
+            romaneio = f"{70000 + n_mdfe:08d}{rnd.randint(100, 999)}" if rnd.random() < 0.7 else None
             ctes = []
             for _ in range(rnd.randint(1, 4)):
                 cliente = rnd.choice(CLIENTES)
@@ -180,6 +182,8 @@ def gerar() -> dict[str, bytes]:
                 ch = chave("57", saida, 1, n_cte, 10000 + n_cte)
                 toma4 = CLIENTES[3] if cliente is CLIENTES[1] and rnd.random() < 0.3 else None
                 obs, obs_cont = _obs_veiculo(rnd, placa, motorista, sem_manifesto, n_cte)
+                if romaneio:
+                    obs_cont = {**(obs_cont or {}), "Romaneio": romaneio}
                 arquivos[f"CTe{ch}.xml"] = xml_cte(ch, n_cte, saida, cliente, destino, rnd.choice(DESTINATARIOS),
                                                   valor, peso, rnd.choice(PRODUTOS), nfe, toma4=toma4,
                                                   obs=obs, obs_cont=obs_cont)

@@ -5,6 +5,9 @@ import io
 import zipfile
 from datetime import date
 
+from pathlib import Path
+
+from fastapi.staticfiles import StaticFiles
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from starlette.datastructures import UploadFile as StarletteUpload
 from fastapi.middleware.cors import CORSMiddleware
@@ -53,7 +56,7 @@ def _campos_cte(c: CteLido) -> dict:
         valor_prestacao=c.valor_prestacao, valor_receber=c.valor_receber, valor_icms=c.valor_icms,
         valor_carga=c.valor_carga, peso_kg=c.peso_kg, produto=(c.produto or "")[:120] or None,
         placa_xml=c.placa, motorista_nome_xml=c.motorista_nome, motorista_cpf_xml=c.motorista_cpf,
-        fonte_veiculo_xml=c.fonte_veiculo,
+        fonte_veiculo_xml=c.fonte_veiculo, romaneio=c.romaneio,
         componentes=c.componentes, chaves_nfe=c.chaves_nfe, chave_referenciada=c.chave_referenciada,
         status_sefaz=c.status_sefaz, protocolo=c.protocolo,
     )
@@ -282,8 +285,19 @@ def listar_viagens(situacao: str | None = "autorizado", busca: str | None = None
     return {"total": len(linhas), "faturamento": total_fat, "itens": linhas[inicio_pag:inicio_pag + limite]}
 
 
-@app.get("/api/viagens/{mdfe_id}")
-def obter_viagem(mdfe_id: int, db: Session = Depends(get_db)):
+@app.get("/api/viagens/{ref}")
+def obter_viagem(ref: str, db: Session = Depends(get_db)):
+    """ref: "M<id>" (MDF-e; um número sozinho também vale) ou "R<romaneio>"."""
+    if ref.startswith("R"):
+        linha = analise.viagem_romaneio(db, ref[1:])
+        if not linha:
+            raise HTTPException(404, "Viagem não encontrada.")
+        q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == ref[1:]).order_by(Cte.emissao, Cte.id)
+        return {**linha, "lista_ctes": [analise.cte_json(c) for c in db.scalars(q)], "ctes_nao_importados": []}
+    try:
+        mdfe_id = int(ref.removeprefix("M"))
+    except ValueError:
+        raise HTTPException(404, "Viagem não encontrada.") from None
     m = db.get(Mdfe, mdfe_id)
     if not m:
         raise HTTPException(404, "Viagem não encontrada.")
@@ -308,3 +322,9 @@ def exportar(f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
     return Response(relatorio(db, f),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="faturamento.xlsx"'})
+
+
+# Telas compiladas (npm run build): servidas pelo próprio backend, para rodar tudo num endereço só (iniciar.bat).
+_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _DIST.is_dir():
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="telas")

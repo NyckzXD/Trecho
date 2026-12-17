@@ -66,7 +66,7 @@ DIMENSOES = {
     "emitente": (Cte.emitente_cnpj, func.max(Cte.emitente_nome)),
     "dia": (_dia(), None),
     "mes": (_mes(), None),
-    "viagem": (Cte.mdfe_id, None),
+    "viagem": (Cte.viagem_chave, None),
 }
 
 
@@ -81,22 +81,28 @@ def _base(f: Filtros):
 def resumo(db: Session, f: Filtros) -> dict:
     q = _base(f).add_columns(
         func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0),
-        func.count(distinct(Cte.mdfe_id)), func.coalesce(func.sum(Cte.peso_kg), 0),
+        func.count(distinct(Cte.viagem_chave)), func.coalesce(func.sum(Cte.peso_kg), 0),
         func.coalesce(func.sum(Cte.valor_icms), 0), func.coalesce(func.sum(Cte.valor_carga), 0),
         func.min(Cte.emissao), func.max(Cte.emissao),
         func.count(distinct(Cte.placa)), func.count(distinct(Cte.motorista_chave)),
         func.count(distinct(Cte.tomador_doc)),
     )
     ctes, fat, viagens, peso, icms, carga, dmin, dmax, placas, motoristas, clientes = db.execute(q).one()
-    sem_mdfe = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
-                          .where(Cte.mdfe_id.is_(None))).one()
+    def soma(cond):
+        return db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
+                          .where(cond)).one()
+    sem_mdfe = soma(Cte.mdfe_id.is_(None))
+    sem_viagem = soma(Cte.viagem_chave.is_(None))
+    por_romaneio = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0),
+                                                   func.count(distinct(Cte.romaneio)))
+                              .where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))).one()
     sem_placa = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                            .where(Cte.placa.is_(None))).one()
     pelo_cte = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                           .where(Cte.origem_veiculo == "cte")).one()
     fora = db.execute(f.aplicar(select(Cte.situacao, func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                                 .where(Cte.situacao != "valido").group_by(Cte.situacao))).all()
-    fat_com_viagem = _f(fat) - _f(sem_mdfe[1])
+    fat_com_viagem = _f(fat) - _f(sem_viagem[1])
     return {
         "faturamento": _f(fat), "ctes": ctes, "viagens": viagens, "peso_kg": _f(peso), "icms": _f(icms),
         "valor_carga": _f(carga), "placas": placas, "motoristas": motoristas, "clientes": clientes,
@@ -104,7 +110,9 @@ def resumo(db: Session, f: Filtros) -> dict:
         "media_por_viagem": fat_com_viagem / viagens if viagens else 0,
         "frete_por_tonelada": _f(fat) / (_f(peso) / 1000) if _f(peso) else 0,
         "periodo": {"inicio": dmin.isoformat() if dmin else None, "fim": dmax.isoformat() if dmax else None},
-        "sem_viagem": {"ctes": sem_mdfe[0], "faturamento": _f(sem_mdfe[1])},
+        "sem_viagem": {"ctes": sem_viagem[0], "faturamento": _f(sem_viagem[1])},
+        "sem_mdfe": {"ctes": sem_mdfe[0], "faturamento": _f(sem_mdfe[1])},
+        "por_romaneio": {"ctes": por_romaneio[0], "faturamento": _f(por_romaneio[1]), "viagens": por_romaneio[2]},
         "sem_placa": {"ctes": sem_placa[0], "faturamento": _f(sem_placa[1])},
         "placa_pelo_cte": {"ctes": pelo_cte[0], "faturamento": _f(pelo_cte[1])},
         "fora_do_faturamento": [{"situacao": s, "ctes": n, "valor": _f(v)} for s, n, v in fora],
@@ -117,21 +125,26 @@ def agrupar(db: Session, dimensao: str, f: Filtros, ordem: str = "faturamento", 
     q = _base(f).add_columns(
         chave.label("grupo"), (rotulo if rotulo is not None else literal_column("NULL")).label("rotulo"),
         fat.label("faturamento"), func.count(Cte.id).label("ctes"),
-        func.count(distinct(Cte.mdfe_id)).label("viagens"), func.coalesce(func.sum(Cte.peso_kg), 0).label("peso"),
+        func.count(distinct(Cte.viagem_chave)).label("viagens"), func.coalesce(func.sum(Cte.peso_kg), 0).label("peso"),
         func.min(Cte.emissao), func.max(Cte.emissao),
     ).group_by(text("grupo"))
     linhas = db.execute(q).all()
     total = sum(_f(l.faturamento) for l in linhas) or 1
     mdfes = {}
     if dimensao == "viagem":
-        ids = [l.grupo for l in linhas if l.grupo]
-        mdfes = {m.id: m for m in db.scalars(select(Mdfe).where(Mdfe.id.in_(ids)))} if ids else {}
+        ids = [int(l.grupo[1:]) for l in linhas if l.grupo and l.grupo.startswith("M")]
+        mdfes = {f"M{m.id}": m for m in db.scalars(select(Mdfe).where(Mdfe.id.in_(ids)))} if ids else {}
     saida = []
     for l in linhas:
         rot = l.rotulo if rotulo is not None else l.grupo
         if dimensao == "viagem":
             m = mdfes.get(l.grupo)
-            rot = f"MDF-e {m.numero} · {m.placa or '?'}" if m else "Sem MDF-e"
+            if m:
+                rot = f"MDF-e {m.numero} · {m.placa or '?'}"
+            elif l.grupo and l.grupo.startswith("R"):
+                rot = f"Romaneio {l.grupo[1:]} (sem MDF-e)"
+            else:
+                rot = "Sem MDF-e nem romaneio"
         elif dimensao == "tomador" and l.grupo:
             rot = rot or l.grupo
         fat_l = _f(l.faturamento)
@@ -160,7 +173,18 @@ def _rota_mdfe(m: Mdfe) -> str:
 
 
 def viagens(db: Session, f: Filtros, situacao: str | None = "autorizado", busca: str | None = None):
-    """Uma linha por MDF-e. Filtro de data usa a emissão do MDF-e; faturamento soma os CT-e válidos vinculados."""
+    """Uma linha por MDF-e e, para CT-e sem MDF-e, uma por romaneio. Faturamento soma os CT-e válidos da viagem.
+
+    MDF-e: o período usa a emissão do MDF-e. Romaneio: os filtros valem sobre os CT-e (período pela emissão do CT-e).
+    """
+    linhas = _viagens_mdfe(db, f, situacao, busca)
+    if situacao in (None, "autorizado"):
+        linhas += _viagens_romaneio(db, f, busca)
+    linhas.sort(key=lambda v: (v["inicio_viagem"] or v["emissao"] or ""), reverse=True)
+    return linhas
+
+
+def _viagens_mdfe(db: Session, f: Filtros, situacao: str | None, busca: str | None) -> list[dict]:
     fat = (select(Cte.mdfe_id, func.coalesce(func.sum(Cte.valor_prestacao), 0).label("fat"),
                   func.count(Cte.id).label("n"))
            .where(Cte.situacao == "valido").group_by(Cte.mdfe_id).subquery())
@@ -187,6 +211,7 @@ def viagens(db: Session, f: Filtros, situacao: str | None = "autorizado", busca:
     linhas = []
     for m, fat_v, n in db.execute(q.order_by(Mdfe.emissao.desc(), Mdfe.id.desc())).all():
         linhas.append({
+            "ref": f"M{m.id}", "tipo": "mdfe", "romaneio": None,
             "id": m.id, "chave": m.chave, "numero": m.numero, "serie": m.serie,
             "emissao": m.emissao.isoformat() if m.emissao else None,
             "inicio_viagem": m.inicio_viagem.isoformat() if m.inicio_viagem else None,
@@ -199,6 +224,56 @@ def viagens(db: Session, f: Filtros, situacao: str | None = "autorizado", busca:
             "encerrado": m.encerrado, "emitente_nome": m.emitente_nome, "arquivo_nome": m.arquivo_nome,
         })
     return linhas
+
+
+def _rota_grupo(rotas: list[str]) -> str:
+    distintas = sorted({r for r in rotas if r})
+    if not distintas:
+        return SEM_VALOR
+    if len(distintas) == 1:
+        return distintas[0]
+    origens = {r.split(" → ")[0] for r in distintas}
+    destinos = sorted({r.split(" → ")[-1] for r in distintas})
+    origem = origens.pop() if len(origens) == 1 else f"{len(origens)} origens"
+    return f"{origem} → {', '.join(destinos[:3])}{f' +{len(destinos) - 3}' if len(destinos) > 3 else ''}"
+
+
+def _viagens_romaneio(db: Session, f: Filtros, busca: str | None, romaneio: str | None = None) -> list[dict]:
+    q = _base(f).add_columns(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))
+    if romaneio is not None:
+        q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio, Cte.situacao == "valido")
+    elif busca:
+        t = f"%{busca.strip()}%"
+        q = q.where(or_(Cte.romaneio.ilike(t), Cte.placa.ilike(t), Cte.motorista_nome.ilike(t)))
+    grupos: dict[str, list[Cte]] = {}
+    for c in db.scalars(q):
+        grupos.setdefault(c.romaneio, []).append(c)
+    linhas = []
+    for rom, cs in grupos.items():
+        def unico(attr):
+            vals = {getattr(c, attr) for c in cs if getattr(c, attr)}
+            return vals.pop() if len(vals) == 1 else None
+        datas = [c.emissao for c in cs if c.emissao]
+        linhas.append({
+            "ref": f"R{rom}", "tipo": "romaneio", "romaneio": rom,
+            "id": None, "chave": None, "numero": None, "serie": None,
+            "emissao": min(datas).isoformat() if datas else None, "inicio_viagem": None,
+            "ultima_emissao": max(datas).isoformat() if datas else None,
+            "placa": unico("placa"), "reboques": [], "motorista_nome": unico("motorista_nome"), "motorista_cpf": None,
+            "condutores": [], "rota": _rota_grupo([c.rota for c in cs]),
+            "uf_inicio": unico("uf_inicio"), "uf_fim": unico("uf_fim"), "ufs_percurso": [],
+            "municipios_carregamento": [], "municipios_descarga": [],
+            "faturamento": sum(_f(c.valor_prestacao) for c in cs), "ctes": len(cs), "ctes_declarados": None,
+            "nfes_declaradas": None, "peso_kg": sum(_f(c.peso_kg) for c in cs),
+            "valor_carga": sum(_f(c.valor_carga) for c in cs), "situacao": "romaneio", "encerrado": None,
+            "emitente_nome": unico("emitente_nome"), "arquivo_nome": None,
+        })
+    return linhas
+
+
+def viagem_romaneio(db: Session, romaneio: str) -> dict | None:
+    linhas = _viagens_romaneio(db, Filtros(), None, romaneio=romaneio)
+    return linhas[0] if linhas else None
 
 
 def cte_json(c: Cte) -> dict:
@@ -214,7 +289,7 @@ def cte_json(c: Cte) -> dict:
         "produto": c.produto, "componentes": c.componentes or {}, "chaves_nfe": c.chaves_nfe or [],
         "placa": c.placa, "motorista_nome": c.motorista_nome, "mdfe_id": c.mdfe_id, "situacao": c.situacao,
         "origem_veiculo": c.origem_veiculo, "placa_xml": c.placa_xml, "motorista_nome_xml": c.motorista_nome_xml,
-        "fonte_veiculo_xml": c.fonte_veiculo_xml,
+        "fonte_veiculo_xml": c.fonte_veiculo_xml, "romaneio": c.romaneio, "viagem_chave": c.viagem_chave,
         "status_sefaz": c.status_sefaz, "arquivo_nome": c.arquivo_nome,
     }
 
@@ -228,6 +303,7 @@ def ctes(db: Session, f: Filtros, situacao: str | None = "valido", busca: str | 
     if busca:
         t = f"%{busca.strip()}%"
         q = q.where(or_(Cte.numero.ilike(t), Cte.chave.ilike(t), Cte.tomador_nome.ilike(t), Cte.placa.ilike(t),
+                        Cte.romaneio.ilike(t),
                         Cte.remetente_nome.ilike(t), Cte.destinatario_nome.ilike(t)))
     return q.order_by(Cte.emissao.desc(), Cte.id.desc())
 
@@ -240,9 +316,9 @@ def opcoes(db: Session) -> dict:
                             .group_by(Cte.motorista_chave)).all()
     tomadores = db.execute(select(Cte.tomador_doc, func.max(Cte.tomador_nome)).where(valido, Cte.tomador_doc.is_not(None))
                            .group_by(Cte.tomador_doc)).all()
-    rotas = db.scalars(select(distinct(Cte.rota)).where(valido, Cte.rota.is_not(None)).order_by(Cte.rota)).all()
-    ufs_o = db.scalars(select(distinct(Cte.uf_inicio)).where(valido, Cte.uf_inicio.is_not(None)).order_by(Cte.uf_inicio)).all()
-    ufs_d = db.scalars(select(distinct(Cte.uf_fim)).where(valido, Cte.uf_fim.is_not(None)).order_by(Cte.uf_fim)).all()
+    rotas = db.scalars(select(Cte.rota).where(valido, Cte.rota.is_not(None)).distinct().order_by(Cte.rota)).all()
+    ufs_o = db.scalars(select(Cte.uf_inicio).where(valido, Cte.uf_inicio.is_not(None)).distinct().order_by(Cte.uf_inicio)).all()
+    ufs_d = db.scalars(select(Cte.uf_fim).where(valido, Cte.uf_fim.is_not(None)).distinct().order_by(Cte.uf_fim)).all()
     emitentes = db.execute(select(Cte.emitente_cnpj, func.max(Cte.emitente_nome)).where(Cte.emitente_cnpj.is_not(None))
                            .group_by(Cte.emitente_cnpj)).all()
     dmin, dmax = db.execute(select(func.min(Cte.emissao), func.max(Cte.emissao))).one()

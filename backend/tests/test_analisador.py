@@ -220,3 +220,32 @@ def test_motorista_so_com_nome_no_cte_e_unificado_pelo_cpf(cli):
     _enviar(cli, {"1.xml": x1, "2.xml": x2, "m.xml": _mdfe(1, "ABC1D23", 2, [ch1])[1]})
     linhas = cli.get("/api/agrupado/motorista").json()
     assert [(l["chave"], l["faturamento"]) for l in linhas] == [(cpf, 1400)]
+
+
+def test_romaneio_agrupa_viagens_sem_mdfe(cli):
+    rom = {"Romaneio": "00012345678"}
+    ch1, x1 = _cte_obs(1, obs_cont=rom, valor="100.00")
+    ch2, x2 = _cte_obs(2, obs_cont=rom, valor="200.00")
+    ch3, x3 = _cte_obs(3, obs_cont={"Romaneio": "999"}, valor="50.00")
+    ch4, x4 = _cte_obs(4, obs_cont=rom, valor="400.00")                     # está no MDF-e: vale o MDF-e
+    ch5, x5 = _cte_obs(5, valor="25.00")                                    # sem nada
+    assert ler_xml(x1).documento.romaneio == "00012345678"
+    _enviar(cli, {"1.xml": x1, "2.xml": x2, "3.xml": x3, "4.xml": x4, "5.xml": x5,
+                  "m.xml": _mdfe(1, "ABC1D23", 0, [ch4])[1]})
+    r = cli.get("/api/resumo").json()
+    assert r["viagens"] == 3 and r["sem_viagem"] == {"ctes": 1, "faturamento": 25}
+    assert r["por_romaneio"] == {"ctes": 3, "faturamento": 350, "viagens": 2}
+    assert r["sem_mdfe"]["ctes"] == 4 and r["media_por_viagem"] == 250
+    v = cli.get("/api/viagens").json()
+    assert v["total"] == 3 and abs(v["faturamento"] + r["sem_viagem"]["faturamento"] - r["faturamento"]) < 0.01
+    rom_linha = next(i for i in v["itens"] if i["romaneio"] == "00012345678")
+    assert (rom_linha["tipo"], rom_linha["ctes"], rom_linha["faturamento"]) == ("romaneio", 2, 300)
+    det = cli.get(f"/api/viagens/{rom_linha['ref']}").json()
+    assert sorted(c["numero"] for c in det["lista_ctes"]) == ["1", "2"]
+    mdfe_linha = next(i for i in v["itens"] if i["tipo"] == "mdfe")
+    assert cli.get(f"/api/viagens/{mdfe_linha['ref']}").json()["numero"] == "1"
+    assert cli.get(f"/api/viagens/{mdfe_linha['id']}").status_code == 200          # formato antigo
+    grupos = {l["rotulo"]: l["faturamento"] for l in cli.get("/api/agrupado/viagem").json()}
+    assert grupos["Romaneio 00012345678 (sem MDF-e)"] == 300 and grupos["Sem MDF-e nem romaneio"] == 25
+    assert cli.get("/api/ctes", params={"busca": "0001234"}).json()["total"] == 3
+    assert cli.get("/api/relatorios/faturamento.xlsx").status_code == 200

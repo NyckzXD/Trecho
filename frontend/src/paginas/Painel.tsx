@@ -95,12 +95,18 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
             <Kpi rotulo="Peso transportado" valor={fmt.ton(r.peso_kg)} detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`} />
             <Kpi rotulo="Frota e equipe" valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`} detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`} />
           </section>
-          {(r.sem_placa.ctes > 0 || r.placa_pelo_cte.ctes > 0 || r.fora_do_faturamento.length > 0) && (
+          {(r.sem_placa.ctes > 0 || r.placa_pelo_cte.ctes > 0 || r.por_romaneio.ctes > 0 || r.fora_do_faturamento.length > 0) && (
             <div className="avisos">
               {r.sem_placa.ctes > 0 && (
                 <button className="aviso" onClick={() => setFiltros({ ...filtros, placa: "-" })}>
                   <strong>{fmt.moeda(r.sem_placa.faturamento)}</strong> em {r.sem_placa.ctes} CT-e sem placa identificada: não têm MDF-e importado nem placa
                   informada no próprio CT-e.
+                </button>
+              )}
+              {r.por_romaneio.ctes > 0 && (
+                <button className="aviso neutro" onClick={() => navegar("viagens")}>
+                  {fmt.numero(r.por_romaneio.ctes)} CT-e sem MDF-e ({fmt.moedaCurta(r.por_romaneio.faturamento)}) foram agrupados em{" "}
+                  {r.por_romaneio.viagens} {r.por_romaneio.viagens === 1 ? "viagem" : "viagens"} pelo romaneio.
                 </button>
               )}
               {r.placa_pelo_cte.ctes > 0 && (

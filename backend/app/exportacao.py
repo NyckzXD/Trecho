@@ -74,7 +74,9 @@ def relatorio(db: Session, f: Filtros) -> bytes:
         ("Peso transportado", r["peso_kg"], KG),
         ("Frete por tonelada", r["frete_por_tonelada"], MOEDA),
         ("ICMS destacado", r["icms"], MOEDA),
-        ("Faturamento de CT-e sem MDF-e", r["sem_viagem"]["faturamento"], MOEDA),
+        ("Faturamento de CT-e sem MDF-e", r["sem_mdfe"]["faturamento"], MOEDA),
+        ("  ...agrupados em viagens pelo romaneio", r["por_romaneio"]["faturamento"], MOEDA),
+        ("Faturamento sem viagem (sem MDF-e nem romaneio)", r["sem_viagem"]["faturamento"], MOEDA),
         ("  ...com placa/motorista lidos do próprio CT-e", r["placa_pelo_cte"]["faturamento"], MOEDA),
         ("Faturamento sem placa identificada", r["sem_placa"]["faturamento"], MOEDA),
     ]
@@ -101,12 +103,12 @@ def relatorio(db: Session, f: Filtros) -> bytes:
         _formatar(aba, {2: MOEDA, 3: PCT, 6: MOEDA, 7: MOEDA, 8: KG})
 
     aba = wb.create_sheet("Viagens")
-    _cabecalho(aba, [("MDF-e", 9), ("Emissão", 17), ("Placa", 10), ("Reboques", 16), ("Motorista", 28), ("Rota", 44),
+    _cabecalho(aba, [("Viagem", 18), ("Emissão", 17), ("Placa", 10), ("Reboques", 16), ("Motorista", 28), ("Rota", 44),
                      ("Faturamento", 15), ("CT-e", 7), ("Peso", 13), ("Valor da carga", 16), ("Encerrado", 10)])
     for v in analise.viagens(db, f):
-        aba.append([v["numero"], datetime.fromisoformat(v["emissao"]) if v["emissao"] else None, v["placa"],
+        aba.append([f"MDF-e {v['numero']}" if v["tipo"] == "mdfe" else f"Romaneio {v['romaneio']}", datetime.fromisoformat(v["emissao"]) if v["emissao"] else None, v["placa"],
                     ", ".join(v["reboques"]), v["motorista_nome"], v["rota"], v["faturamento"], v["ctes"],
-                    v["peso_kg"], v["valor_carga"], "sim" if v["encerrado"] else "não"])
+                    v["peso_kg"], v["valor_carga"], {True: "sim", False: "não"}.get(v["encerrado"], "—")])
     _formatar(aba, {2: "DD/MM/YYYY HH:MM", 7: MOEDA, 9: KG, 10: MOEDA})
 
     aba = wb.create_sheet("CT-e")

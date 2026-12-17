@@ -27,6 +27,8 @@ export interface Resumo {
   frete_por_tonelada: number;
   periodo: { inicio: string | null; fim: string | null };
   sem_viagem: { ctes: number; faturamento: number };
+  sem_mdfe: { ctes: number; faturamento: number };
+  por_romaneio: { ctes: number; faturamento: number; viagens: number };
   sem_placa: { ctes: number; faturamento: number };
   placa_pelo_cte: { ctes: number; faturamento: number };
   fora_do_faturamento: { situacao: string; ctes: number; valor: number }[];
@@ -47,8 +49,11 @@ export interface Grupo {
 }
 
 export interface Viagem {
-  id: number;
-  chave: string;
+  ref: string; // "M<id>" (MDF-e) ou "R<romaneio>"
+  tipo: "mdfe" | "romaneio";
+  romaneio: string | null;
+  id: number | null;
+  chave: string | null;
   numero: string | null;
   serie: string | null;
   emissao: string | null;
@@ -70,9 +75,9 @@ export interface Viagem {
   peso_kg: number;
   valor_carga: number;
   situacao: string;
-  encerrado: boolean;
+  encerrado: boolean | null;
   emitente_nome: string | null;
-  arquivo_nome: string;
+  arquivo_nome: string | null;
 }
 
 export interface Cte {
@@ -104,6 +109,8 @@ export interface Cte {
   placa_xml: string | null;
   motorista_nome_xml: string | null;
   fonte_veiculo_xml: "rodo" | "obscont" | "xobs" | null;
+  romaneio: string | null;
+  viagem_chave: string | null;
   arquivo_nome: string;
 }
 
@@ -170,7 +177,7 @@ export const api = {
   resumo: (f: Filtros) => req<Resumo>(`/api/resumo${qs({ ...f })}`),
   agrupado: (d: Dimensao, f: Filtros, extra: Params = {}) => req<Grupo[]>(`/api/agrupado/${d}${qs({ ...f, ...extra })}`),
   viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem>>(`/api/viagens${qs({ ...f, ...extra })}`),
-  viagem: (id: number) => req<ViagemDetalhe>(`/api/viagens/${id}`),
+  viagem: (ref: string) => req<ViagemDetalhe>(`/api/viagens/${encodeURIComponent(ref)}`),
   ctes: (f: Filtros, extra: Params = {}) => req<Pagina<Cte>>(`/api/ctes${qs({ ...f, ...extra })}`),
   importacoes: () => req<Importacao[]>("/api/importacoes"),
   excluirImportacao: (id: number) => req(`/api/importacoes/${id}`, { method: "DELETE" }),
@@ -227,7 +234,7 @@ export const DIMENSAO: Record<Dimensao, string> = {
   emitente: "Filial emitente",
   dia: "Dia",
   mes: "Mês",
-  viagem: "Viagem (MDF-e)",
+  viagem: "Viagem (MDF-e / romaneio)",
 };
 
 export const FONTE_CTE: Record<string, string> = {

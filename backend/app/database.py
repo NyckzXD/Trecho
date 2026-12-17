@@ -30,6 +30,8 @@ def get_db():
 _COLUNAS_NOVAS = [
     ("ctes", "fonte_veiculo_xml", "VARCHAR(10)"),
     ("ctes", "origem_veiculo", "VARCHAR(10)"),
+    ("ctes", "romaneio", "VARCHAR(60)"),
+    ("ctes", "viagem_chave", "VARCHAR(64)"),
 ]
 
 
