@@ -63,13 +63,8 @@ export default function App() {
       </a>
       <nav className="lateral" aria-label="Principal">
         <div className="marca">
-          <span className="logo" aria-hidden="true">
-            T
-          </span>
-          <div>
-            <strong>Trecho</strong>
-            <small>CT-e · MDF-e</small>
-          </div>
+          <img src="/logo-negativo.svg" alt="Trecho" width={124} height={22} />
+          <small>CT-e · MDF-e</small>
         </div>
         <ul>
           {MENU.map((m) => (
