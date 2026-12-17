@@ -5,6 +5,9 @@ import type { Navegar } from "../App";
 
 export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; aposMudanca: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const escolher = useRef<HTMLButtonElement>(null);
+  // dragenter/dragleave disparam também ao passar sobre os filhos da zona; o contador evita a borda piscar
+  const arrastes = useRef(0);
   const [sobre, setSobre] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -47,8 +50,14 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
   };
   const soltar = (e: DragEvent) => {
     e.preventDefault();
+    arrastes.current = 0;
     setSobre(false);
     enviar(Array.from(e.dataTransfer.files));
+  };
+
+  const limpar = () => {
+    setResultados([]);
+    escolher.current?.focus();
   };
 
   return (
@@ -56,13 +65,21 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
       <Cabecalho titulo="Importar XML" sub="CT-e, MDF-e e eventos (cancelamento, encerramento, inclusão de condutor). Pode misturar tudo no mesmo envio." />
       <div
         className={`zona ${sobre ? "sobre" : ""} ${ocupado ? "ocupada" : ""}`}
-        onDragOver={(e) => (e.preventDefault(), setSobre(true))}
-        onDragLeave={() => setSobre(false)}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          arrastes.current += 1;
+          setSobre(true);
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={() => {
+          arrastes.current = Math.max(0, arrastes.current - 1);
+          if (arrastes.current === 0) setSobre(false);
+        }}
         onDrop={soltar}
       >
         <h2>Arraste os XMLs ou um .zip para cá</h2>
         <p>Pastas compactadas com subpastas e zip dentro de zip funcionam. Arquivos já importados são ignorados, então pode reenviar o mês inteiro sem duplicar.</p>
-        <button className="btn primario" disabled={ocupado} onClick={() => input.current?.click()}>
+        <button ref={escolher} className="btn primario" disabled={ocupado} onClick={() => input.current?.click()}>
           {ocupado ? "Processando…" : "Escolher arquivos"}
         </button>
         <p className="mudo" role="status">
@@ -81,6 +98,14 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
         />
       </div>
       <Erro msg={erro} />
+      {resultados.length > 0 && (
+        <div className="resultados-topo">
+          <h2>Resultados {resultados.length > 1 && <span className="mudo">({fmt.numero(resultados.length)})</span>}</h2>
+          <button className="link" onClick={limpar} disabled={ocupado}>
+            Limpar resultados
+          </button>
+        </div>
+      )}
       {resultados.map((r) => (
         <div key={r.id} className="cartao resultado">
           <h3>Importação concluída</h3>
