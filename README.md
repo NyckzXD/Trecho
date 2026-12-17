@@ -70,7 +70,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 
 | Tela | O que mostra |
 |---|---|
-| Visão geral | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada) e os principais por placa, motorista, rota, cliente e mês |
+| Visão geral | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
 | Resumos | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável |
 | Viagens | Uma linha por MDF-e com faturamento, peso e CT-e da viagem |
 | CT-e | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos) |
@@ -90,6 +90,7 @@ de viagens e CT-e, sempre respeitando os filtros aplicados.
 | POST | `/api/importacoes` | envia XMLs/zip (campo `arquivos`) |
 | GET | `/api/resumo` | totais |
 | GET | `/api/agrupado/{dimensao}` | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem` |
+| GET | `/api/serie/{dimensao}` | `placa`, `motorista`, `tomador`, `rota`... ao longo do tempo (`escala=dia\|mes`, `top=8`; o resto vem somado em "Outros") |
 | GET | `/api/viagens`, `/api/viagens/{id}` | viagens (MDF-e) e detalhe com os CT-e |
 | GET | `/api/ctes` | CT-e (`situacao=valido` por padrão) |
 | GET | `/api/opcoes` | valores para os filtros |
