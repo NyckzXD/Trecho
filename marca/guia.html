@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trecho · Identidade visual</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --laranja: #FF5A1F;
+    --laranja-texto: #C2410C;
+    --areia: #FFF3EC;
+    --asfalto: #14213A;
+    --asfalto-2: #24365A;
+    --fundo: #F4F5F7;
+    --borda: #E1E4E9;
+    --mudo: #5B6676;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--asfalto);
+    background: #fff;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  img { display: block; max-width: 100%; }
+  h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; letter-spacing: -0.015em; }
+  p { margin: 0.5rem 0; max-width: 62ch; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.88em; }
+
+  .capa { background: var(--laranja); color: #fff; padding: 5rem 6vw 4rem; }
+  .capa img { height: 92px; width: auto; }
+  .capa p { font-size: 1.15rem; margin-top: 2.5rem; max-width: 46ch; color: #fff; }
+  .capa small { display: block; margin-top: 3rem; font-size: 0.85rem; opacity: 0.85; }
+
+  main { padding: 0 6vw 6rem; }
+  section { padding: 4.5rem 0 0; display: grid; grid-template-columns: 220px 1fr; gap: 2.5rem; }
+  section > header h2 { font-size: 1.35rem; font-weight: 750; }
+  section > header span { display: block; color: var(--laranja-texto); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; margin-bottom: 0.5rem; }
+  section > header p { color: var(--mudo); font-size: 0.92rem; }
+  .corpo { min-width: 0; }
+
+  .grade { display: grid; gap: 1rem; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  .placa { border-radius: 14px; padding: 2.5rem 2rem; display: grid; place-items: center; min-height: 190px; border: 1px solid var(--borda); }
+  .placa img { height: 56px; width: auto; }
+  .legenda { font-size: 0.85rem; color: var(--mudo); margin-top: 0.5rem; }
+  .legenda b { color: var(--asfalto); font-weight: 650; }
+  .claro { background: #fff; }
+  .escuro { background: var(--asfalto); border-color: var(--asfalto); }
+  .laranja { background: var(--laranja); border-color: var(--laranja); }
+  .areia { background: var(--areia); border-color: #FBE0D2; }
+
+  /* conceito */
+  .conceito { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: center; background: var(--fundo); border-radius: 14px; padding: 2.5rem; }
+  .conceito img { height: 150px; width: auto; }
+  .conceito ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.6rem; }
+  .conceito li::marker { color: var(--laranja-texto); font-weight: 700; }
+
+  /* área de proteção */
+  .protecao { position: relative; display: inline-block; padding: 44px; background:
+      repeating-linear-gradient(45deg, rgba(255,90,31,.10) 0 6px, transparent 6px 12px); border: 1px dashed var(--laranja); border-radius: 6px; }
+  .protecao img { height: 72px; width: auto; background: #fff; outline: 1px dashed rgba(20,33,58,.35); }
+  .protecao i { position: absolute; font-style: normal; font-size: 0.75rem; font-weight: 700; color: var(--laranja-texto); }
+  .protecao i.t { top: 14px; left: 50%; transform: translateX(-50%); }
+  .protecao i.l { left: 10px; top: 50%; transform: translateY(-50%); }
+
+  .tamanhos { display: flex; gap: 2.5rem; align-items: flex-end; flex-wrap: wrap; }
+  .tamanhos figure { margin: 0; }
+  .tamanhos figcaption { font-size: 0.8rem; color: var(--mudo); margin-top: 0.5rem; }
+
+  /* cores */
+  .cor { border-radius: 14px; overflow: hidden; border: 1px solid var(--borda); }
+  .cor .amostra { height: 130px; padding: 1rem; display: flex; align-items: flex-end; font-weight: 700; font-size: 1.05rem; }
+  .cor dl { margin: 0; padding: 0.9rem 1rem 1rem; display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.8rem; font-size: 0.82rem; }
+  .cor dt { color: var(--mudo); }
+  .cor dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .proporcao { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin-top: 1.25rem; }
+  .proporcao span { display: block; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; margin-top: 1.5rem; }
+  th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--borda); }
+  th { font-weight: 650; color: var(--mudo); font-size: 0.8rem; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 4px; font-weight: 650; }
+  .ok { color: #157f3b; font-weight: 650; }
+  .lim { color: #a15c07; font-weight: 650; }
+
+  /* tipografia */
+  .tipo { border: 1px solid var(--borda); border-radius: 14px; padding: 2rem; }
+  .tipo .aa { font-size: 4.5rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+  .escala { display: grid; gap: 1rem; margin-top: 1.5rem; }
+  .escala div { display: grid; grid-template-columns: 120px 1fr; align-items: baseline; gap: 1rem; border-top: 1px solid var(--borda); padding-top: 0.8rem; }
+  .escala small { color: var(--mudo); font-size: 0.78rem; }
+
+  /* usos incorretos */
+  .errado { position: relative; }
+  .errado .placa { min-height: 150px; padding: 1.5rem; overflow: hidden; }
+  .errado .placa img { height: 40px; }
+  .errado p { font-size: 0.85rem; margin-top: 0.5rem; }
+  .errado p::before { content: "✕ "; color: #b42318; font-weight: 800; }
+
+  /* aplicações */
+  .app-mock { display: grid; grid-template-columns: 210px 1fr; border-radius: 14px; overflow: hidden; border: 1px solid var(--borda); min-height: 330px; background: var(--fundo); }
+  .app-mock nav { background: var(--asfalto); padding: 1.25rem 0.8rem; color: #C9D3E2; font-size: 0.88rem; }
+  .app-mock nav img { height: 26px; width: auto; margin: 0 0.4rem 1.6rem; }
+  .app-mock nav div { padding: 0.5rem 0.7rem; border-radius: 6px; }
+  .app-mock nav div.ativo { background: rgba(255,255,255,.1); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--laranja); }
+  .app-mock .tela { padding: 1.5rem; }
+  .app-mock h3 { font-size: 1.2rem; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; margin-top: 1rem; }
+  .kpis div { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 0.8rem; font-size: 0.78rem; color: var(--mudo); }
+  .kpis b { display: block; font-size: 1.25rem; color: var(--asfalto); font-variant-numeric: tabular-nums; }
+  .kpis div:first-child { border-top: 3px solid var(--laranja); }
+  .btn { display: inline-block; margin-top: 1rem; background: var(--asfalto); color: #fff; padding: 0.5rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; }
+  .btn.sec { background: #fff; color: var(--laranja-texto); border: 1px solid #F3C2AC; margin-left: 0.4rem; }
+
+  .cartao-visita { aspect-ratio: 85 / 55; border-radius: 10px; padding: 1.4rem; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 10px 30px rgba(20,33,58,.12); }
+  .cartao-visita img { height: 28px; width: auto; }
+  .cartao-visita p { margin: 0; font-size: 0.78rem; }
+  .icones { display: flex; gap: 1.5rem; align-items: flex-end; }
+
+  .arquivos { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; font-size: 0.9rem; }
+  .arquivos li { display: grid; grid-template-columns: 200px 1fr; gap: 1rem; border-bottom: 1px solid var(--borda); padding: 0.45rem 0; }
+  .arquivos a { color: var(--laranja-texto); font-weight: 600; }
+
+  @media (max-width: 900px) {
+    section { grid-template-columns: 1fr; gap: 1.25rem; }
+    .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .conceito, .app-mock { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="capa">
+  <img src="logo-branco.svg" alt="Trecho">
+  <p>Guia de identidade visual. Logo, cores, tipografia e como aplicar a marca no sistema e fora dele.</p>
+  <small>Versão 1.0 · dezembro de 2026</small>
+</div>
+
+<main>
+
+  <section>
+    <header><span>01</span><h2>Conceito</h2></header>
+    <div class="corpo">
+      <div class="conceito">
+        <img src="simbolo.svg" alt="Símbolo do Trecho: três faixas inclinadas">
+        <ol>
+          <li><b>Faixas da pista.</b> As três barras são as faixas pintadas no asfalto, vistas da cabine. Encurtam da esquerda para a direita, como quando o caminhão ganha velocidade.</li>
+          <li><b>Origem arredondada.</b> A primeira faixa é arredondada só do lado esquerdo: é o ponto de partida, de onde o trecho sai.</li>
+          <li><b>Inclinação de 16°.</b> Todas as barras seguem o mesmo ângulo, que dá direção à marca: sempre para frente, para a direita.</li>
+        </ol>
+      </div>
+      <p style="margin-top:1.5rem">O lettering foi desenhado do zero, com traço único e grosso, terminais retos e curvas geométricas, na mesma linha da referência. Tudo em minúsculas, para soar próximo e direto. Como é desenho e não fonte, a palavra <i>trecho</i> deve ser sempre usada a partir dos arquivos, nunca digitada.</p>
+    </div>
+  </section>
+
+  <section>
+    <header><span>02</span><h2>Versões da logo</h2><p>A versão principal é símbolo laranja com lettering asfalto, sobre branco.</p></header>
+    <div class="corpo grade g2">
+      <figure style="margin:0"><div class="placa claro"><img src="logo.svg" alt="Logo principal"></div><figcaption class="legenda"><b>Principal</b> · fundos claros</figcaption></figure>
+      <figure style="margin:0"><div class="placa escuro"><img src="logo-negativo.svg" alt="Logo negativa"></div><figcaption class="legenda"><b>Negativa</b> · fundos asfalto ou escuros</figcaption></figure>
+      <figure style="margin:0"><div class="placa laranja"><img src="logo-branco.svg" alt="Logo branca"></div><figcaption class="legenda"><b>Branca</b> · sobre o laranja ou fotos escuras</figcaption></figure>
+      <figure style="margin:0"><div class="placa areia"><img src="logo-preto.svg" alt="Logo monocromática"></div><figcaption class="legenda"><b>Monocromática</b> · impressão em uma cor, carimbos, documentos</figcaption></figure>
+      <figure style="margin:0;grid-column:1/-1"><div class="placa claro" style="min-height:160px"><img src="logo-faixa.svg" alt="Logo em faixa laranja" style="height:84px"></div><figcaption class="legenda"><b>Faixa</b> · selo pronto com fundo laranja, para redes sociais, capas e banners</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <header><span>03</span><h2>Espaço e tamanho mínimo</h2><p>A área livre em volta da logo é a largura da primeira faixa do símbolo (x).</p></header>
+    <div class="corpo">
+      <div class="protecao"><i class="t">x</i><i class="l">x</i><img src="logo.svg" alt="Logo com área de proteção"></div>
+      <div class="tamanhos" style="margin-top:2.5rem">
+        <figure><img src="logo.svg" alt="" style="height:24px;width:auto"><figcaption>Logo completa: mín. 24 px de altura (8 mm impresso)</figcaption></figure>
+        <figure><img src="simbolo.svg" alt="" style="height:20px;width:auto"><figcaption>Símbolo: mín. 20 px</figcaption></figure>
+        <figure><img src="favicon.svg" alt="" style="height:16px;width:16px"><figcaption>Abaixo de 32 px: use o favicon (2 faixas)</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <header><span>04</span><h2>Cores</h2><p>O laranja é a assinatura; o asfalto faz o trabalho pesado. Use o laranja em pontos de destaque, não em superfícies grandes de tela.</p></header>
+    <div class="corpo">
+      <div class="grade g4">
+        <div class="cor"><div class="amostra" style="background:#FF5A1F;color:#fff">Laranja Trecho</div><dl><dt>HEX</dt><dd>#FF5A1F</dd><dt>RGB</dt><dd>255 90 31</dd><dt>CMYK*</dt><dd>0 70 90 0</dd><dt>Uso</dt><dd>Símbolo, destaques, capas</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#14213A;color:#fff">Asfalto</div><dl><dt>HEX</dt><dd>#14213A</dd><dt>RGB</dt><dd>20 33 58</dd><dt>CMYK*</dt><dd>90 75 40 55</dd><dt>Uso</dt><dd>Lettering, texto, menu lateral</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#C2410C;color:#fff">Laranja texto</div><dl><dt>HEX</dt><dd>#C2410C</dd><dt>RGB</dt><dd>194 65 12</dd><dt>CMYK*</dt><dd>15 80 100 5</dd><dt>Uso</dt><dd>Links e texto laranja</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#FFF3EC;color:#C2410C">Areia</div><dl><dt>HEX</dt><dd>#FFF3EC</dd><dt>RGB</dt><dd>255 243 236</dd><dt>CMYK*</dt><dd>0 5 7 0</dd><dt>Uso</dt><dd>Fundos de destaque suaves</dd></dl></div>
+      </div>
+      <div class="grade g4" style="margin-top:1rem">
+        <div class="cor"><div class="amostra" style="background:#24365A;color:#fff;height:70px">Asfalto 2</div><dl><dt>HEX</dt><dd>#24365A</dd><dt>Uso</dt><dd>Hover em fundos escuros</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#5B6676;color:#fff;height:70px">Grafite</div><dl><dt>HEX</dt><dd>#5B6676</dd><dt>Uso</dt><dd>Texto secundário</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#E1E4E9;height:70px">Borda</div><dl><dt>HEX</dt><dd>#E1E4E9</dd><dt>Uso</dt><dd>Linhas e divisórias</dd></dl></div>
+        <div class="cor"><div class="amostra" style="background:#F4F5F7;height:70px">Neblina</div><dl><dt>HEX</dt><dd>#F4F5F7</dd><dt>Uso</dt><dd>Fundo das telas</dd></dl></div>
+      </div>
+      <p class="legenda" style="margin-top:.75rem">* CMYK aproximado; confirme com a gráfica numa prova de cor.</p>
+      <p class="legenda" style="margin-top:1rem">Proporção de uso numa tela típica:</p>
+      <div class="proporcao" aria-hidden="true"><span style="flex:55;background:#F4F5F7"></span><span style="flex:25;background:#fff;border:1px solid var(--borda)"></span><span style="flex:14;background:#14213A"></span><span style="flex:6;background:#FF5A1F"></span></div>
+      <table>
+        <thead><tr><th>Combinação</th><th>Contraste</th><th>Pode usar para</th></tr></thead>
+        <tbody>
+          <tr><td><span class="chip" style="background:#14213A;color:#fff">Branco sobre asfalto</span></td><td class="num">16,1 : 1</td><td class="ok">Qualquer texto</td></tr>
+          <tr><td><span class="chip" style="background:#fff;color:#C2410C;border:1px solid var(--borda)">Laranja texto sobre branco</span></td><td class="num">5,2 : 1</td><td class="ok">Qualquer texto</td></tr>
+          <tr><td><span class="chip" style="background:#FF5A1F;color:#14213A">Asfalto sobre laranja</span></td><td class="num">5,2 : 1</td><td class="ok">Qualquer texto</td></tr>
+          <tr><td><span class="chip" style="background:#FF5A1F;color:#fff">Branco sobre laranja</span></td><td class="num">3,1 : 1</td><td class="lim">Só logo e títulos grandes (24 px+ ou 19 px em negrito)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <header><span>05</span><h2>Tipografia</h2><p>O lettering é exclusivo da logo. Nos textos, a fonte do sistema: carrega na hora, funciona offline e lê bem números.</p></header>
+    <div class="corpo">
+      <div class="tipo">
+        <div class="aa">Aa 0123</div>
+        <p style="margin-top:1rem"><code>system-ui, "Segoe UI", Roboto, Arial, sans-serif</code> · números sempre com <code>font-variant-numeric: tabular-nums</code> em tabelas e KPIs.</p>
+        <div class="escala">
+          <div><small>Título · 24 / 700</small><span style="font-size:24px;font-weight:700;letter-spacing:-.015em">Faturamento por placa</span></div>
+          <div><small>Seção · 17 / 650</small><span style="font-size:17px;font-weight:650">Principais clientes do mês</span></div>
+          <div><small>KPI · 25 / 700</small><span style="font-size:25px;font-weight:700;font-variant-numeric:tabular-nums">R$ 1.284.330,90</span></div>
+          <div><small>Corpo · 15 / 400</small><span style="font-size:15px">Importe os XMLs de CT-e e MDF-e e veja o faturamento de cada viagem.</span></div>
+          <div><small>Rótulo · 13 / 550</small><span style="font-size:13px;font-weight:550;color:var(--mudo)">Ticket médio por viagem</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <header><span>06</span><h2>Não faça</h2></header>
+    <div class="corpo grade g3">
+      <div class="errado"><div class="placa claro"><img src="logo.svg" alt="" style="transform:scaleX(1.4)"></div><p>Esticar ou achatar</p></div>
+      <div class="errado"><div class="placa claro"><img src="logo.svg" alt="" style="filter:hue-rotate(160deg)"></div><p>Trocar as cores</p></div>
+      <div class="errado"><div class="placa laranja"><img src="logo.svg" alt=""></div><p>Símbolo laranja sobre fundo laranja</p></div>
+      <div class="errado"><div class="placa claro"><img src="logo.svg" alt="" style="transform:rotate(-8deg)"></div><p>Girar</p></div>
+      <div class="errado"><div class="placa claro"><span style="font-size:40px;font-weight:800;font-family:Georgia,serif">trecho</span></div><p>Digitar o nome em outra fonte</p></div>
+      <div class="errado"><div class="placa claro" style="background:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23ddd%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%2210%22 height=%2210%22 fill=%22%23ddd%22/%3E%3C/svg%3E')"><img src="logo.svg" alt="" style="filter:drop-shadow(4px 4px 3px rgba(0,0,0,.5))"></div><p>Sombras, efeitos ou fundos poluídos</p></div>
+    </div>
+  </section>
+
+  <section>
+    <header><span>07</span><h2>Aplicações</h2><p>No sistema, o menu lateral passa a ser asfalto e o laranja marca o item ativo e o KPI principal.</p></header>
+    <div class="corpo">
+      <div class="app-mock">
+        <nav>
+          <img src="logo-negativo.svg" alt="Trecho">
+          <div class="ativo">Visão geral</div><div>Resumos</div><div>Viagens</div><div>CT-e</div><div>Importar XML</div><div>Histórico</div>
+        </nav>
+        <div class="tela">
+          <h3>Visão geral</h3>
+          <p style="color:var(--mudo);font-size:.88rem;margin:.2rem 0 0">Novembro de 2026 · todas as placas</p>
+          <div class="kpis">
+            <div>Faturamento<b>R$ 1,28 mi</b></div>
+            <div>Viagens<b>412</b></div>
+            <div>Ticket médio<b>R$ 3.117</b></div>
+          </div>
+          <span class="btn">Importar XML</span><span class="btn sec">Exportar</span>
+        </div>
+      </div>
+      <div class="grade g3" style="margin-top:1rem">
+        <div class="cartao-visita" style="background:var(--laranja)"><img src="logo-branco.svg" alt="Trecho"><p style="color:#fff">Faturamento da frota a partir de CT-e e MDF-e</p></div>
+        <div class="cartao-visita" style="background:#fff;border:1px solid var(--borda)"><img src="logo.svg" alt="Trecho"><p><b>Nome Sobrenome</b><br><span style="color:var(--mudo)">Gestão de frota</span></p></div>
+        <div class="cartao-visita" style="background:var(--asfalto);justify-content:center;align-items:center"><div class="icones"><img src="icone.svg" alt="Ícone do app" style="height:96px;width:96px"><img src="favicon.svg" alt="Favicon" style="height:32px;width:32px"><img src="favicon.svg" alt="" style="height:16px;width:16px"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <header><span>08</span><h2>Arquivos</h2><p>Todos em SVG, nesta pasta. Para gerar de novo após ajustes: <code>python marca/gerar_marca.py marca</code>.</p></header>
+    <div class="corpo">
+      <ul class="arquivos">
+        <li><a href="logo.svg">logo.svg</a><span>Principal, fundos claros</span></li>
+        <li><a href="logo-negativo.svg">logo-negativo.svg</a><span>Fundos escuros</span></li>
+        <li><a href="logo-branco.svg">logo-branco.svg</a><span>Toda branca, sobre laranja ou fotos</span></li>
+        <li><a href="logo-preto.svg">logo-preto.svg</a><span>Uma cor (asfalto)</span></li>
+        <li><a href="logo-faixa.svg">logo-faixa.svg</a><span>Selo com fundo laranja</span></li>
+        <li><a href="simbolo.svg">simbolo.svg</a><span>Só o símbolo</span></li>
+        <li><a href="lettering.svg">lettering.svg</a><span>Só a palavra</span></li>
+        <li><a href="icone.svg">icone.svg</a><span>Ícone de app (256 px, cantos arredondados)</span></li>
+        <li><a href="favicon.svg">favicon.svg</a><span>Favicon e tamanhos até 32 px</span></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

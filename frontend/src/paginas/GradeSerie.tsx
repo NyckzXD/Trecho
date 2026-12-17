@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros, type Grupo, type Serie } from "../api";
-import { Erro, useCarregar } from "../componentes";
+import { Erro, Esqueleto, useCarregar } from "../componentes";
 import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 import { filtroDoGrupo } from "./selecao";
 
@@ -29,6 +29,7 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltra
 }) {
   const { ref, largura } = useLargura();
   const [foco, setFoco] = useState<number | null>(null);
+  const [viaTeclado, setViaTeclado] = useState(false);
   const n = periodos.length;
   const valores = g.valores.map((v) => v[medida]);
   const banda = n ? largura / n : largura;
@@ -40,6 +41,20 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltra
   const total = g[medida];
   const outros = g.chave === "*";
   const nome = outros ? `Outros ${g.outros} ${nomeOutros}` : g.rotulo;
+  const rotuloPeriodo = (p: string) => (escala === "mes" ? fmt.mes(p) : fmt.data(p));
+  const filtrarFoco = () => foco != null && valores[foco] > 0 && onFiltrarPeriodo?.(periodos[foco]);
+  const aoTeclar = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (!n) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const d = e.key === "ArrowRight" ? 1 : -1;
+      setViaTeclado(true);
+      setFoco((f) => Math.min(n - 1, Math.max(0, (f ?? (d > 0 ? -1 : n)) + d)));
+    } else if ((e.key === "Enter" || e.key === " ") && foco != null) {
+      e.preventDefault();
+      filtrarFoco();
+    }
+  };
 
   return (
     <article className={`mini ${outros ? "mini-outros" : ""}`}>
@@ -58,14 +73,19 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltra
           <svg
             width={largura}
             height={ALTURA}
-            role="img"
-            aria-label={`${nome}: ${formatar(medida, total)} no período`}
+            role="group"
+            aria-roledescription="minigráfico"
+            tabIndex={onFiltrarPeriodo ? 0 : undefined}
+            aria-label={`${nome}: ${formatar(medida, total)} no período.${onFiltrarPeriodo ? " Use as setas para percorrer e Enter para filtrar." : ""}`}
             onPointerMove={(e) => {
               const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+              setViaTeclado(false);
               setFoco(n ? Math.min(n - 1, Math.max(0, Math.floor(x / banda))) : null);
             }}
             onPointerLeave={() => setFoco(null)}
-            onClick={() => foco != null && valores[foco] > 0 && onFiltrarPeriodo?.(periodos[foco])}
+            onClick={filtrarFoco}
+            onKeyDown={aoTeclar}
+            onBlur={() => setFoco(null)}
             style={{ cursor: onFiltrarPeriodo ? "pointer" : "default" }}
           >
             <line x1={0} x2={largura} y1={y(topo)} y2={y(topo)} className="grade" />
@@ -87,10 +107,14 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltra
           </svg>
         )}
       </div>
-      <footer className="mini-rodape" aria-live="polite">
+      {/* só anuncia quando a pessoa percorre pelo teclado; passar o mouse não gera fala */}
+      <span className="sr" aria-live="polite">
+        {viaTeclado && foco != null ? `${rotuloPeriodo(periodos[foco])}: ${formatar(medida, valores[foco])}` : ""}
+      </span>
+      <footer className="mini-rodape">
         {foco != null ? (
           <>
-            <span>{escala === "mes" ? fmt.mes(periodos[foco]) : fmt.data(periodos[foco])}</span>
+            <span>{rotuloPeriodo(periodos[foco])}</span>
             <span className="forte">{formatar(medida, valores[foco])}</span>
           </>
         ) : (
@@ -112,7 +136,7 @@ export default function GradeSerie({ filtros, setFiltros, escalaInicial }: {
   const [dimensao, setDimensao] = useState<Dimensao>("placa");
   const [escala, setEscala] = useState<Escala>(escalaInicial);
   const [medida, setMedida] = useState<Medida>("faturamento");
-  const { dados, erro, carregando } = useCarregar(() => api.serie(dimensao, escala, filtros), [dimensao, escala, JSON.stringify(filtros)]);
+  const { dados, erro, carregando, recarregar } = useCarregar(() => api.serie(dimensao, escala, filtros), [dimensao, escala, JSON.stringify(filtros)]);
   useEffect(() => setEscala(escalaInicial), [escalaInicial]);
 
   const info = DIMENSOES.find((d) => d.id === dimensao)!;
@@ -152,7 +176,8 @@ export default function GradeSerie({ filtros, setFiltros, escalaInicial }: {
           </div>
         </div>
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="grade" />}
       {dados && grupos.length === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {grupos.length > 0 && periodos.length > 0 && (
         <>

@@ -8,13 +8,14 @@ export function rotuloGrupo(d: Dimensao, g: Grupo) {
   return g.rotulo;
 }
 
-export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, ordem, setOrdem }: {
+export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, ordem, setOrdem, recarregando }: {
   dimensao: Dimensao;
   dados: Grupo[];
   onSelecionar?: (g: Grupo) => void;
   compacta?: boolean;
   ordem?: Ordem;
   setOrdem?: (o: Ordem) => void;
+  recarregando?: boolean;
 }) {
   const maior = Math.max(1, ...dados.map((d) => d.faturamento));
   const Th = ({ o, children, num = true }: { o: Ordem; children: string; num?: boolean }) =>
@@ -30,7 +31,7 @@ export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, o
     );
 
   return (
-    <div className="tabela-envolve">
+    <div className={`tabela-envolve ${recarregando ? "recarregando" : ""}`} aria-busy={recarregando || undefined}>
       <table className="tabela">
         <thead>
           <tr>
@@ -50,7 +51,17 @@ export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, o
           {dados.map((g) => (
             <tr key={g.chave} className={onSelecionar ? "clicavel" : ""} onClick={() => onSelecionar?.(g)}>
               <td>
-                <div className="grupo-rotulo">{rotuloGrupo(dimensao, g)}</div>
+                {onSelecionar ? (
+                  <button
+                    className="celula-acao grupo-rotulo"
+                    onClick={(e) => (e.stopPropagation(), onSelecionar(g))}
+                    aria-label={`Filtrar por ${rotuloGrupo(dimensao, g)} (${DIMENSAO[dimensao].toLowerCase()})`}
+                  >
+                    {rotuloGrupo(dimensao, g)}
+                  </button>
+                ) : (
+                  <div className="grupo-rotulo">{rotuloGrupo(dimensao, g)}</div>
+                )}
                 {compacta && (
                   <span className="barra" aria-hidden="true">
                     <span className="barra-fill" style={{ width: `${(g.faturamento / maior) * 100}%` }} />

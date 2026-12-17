@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, DIMENSAO, fmt, SITUACAO, type Dimensao, type Filtros } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Kpi, useCarregar } from "../componentes";
+import { BotaoExportar, Cabecalho, Erro, Esqueleto, Kpi, useCarregar } from "../componentes";
 import type { Navegar } from "../App";
 import TabelaGrupo from "./TabelaGrupo";
 import GraficoTempo from "./GraficoTempo";
@@ -19,7 +19,7 @@ function escalaPara(p?: { inicio: string | null; fim: string | null }): "dia" | 
 }
 
 function Bloco({ d, filtros, setFiltros, navegar }: { d: Dimensao; filtros: Filtros; setFiltros: (f: Filtros) => void; navegar: Navegar }) {
-  const { dados, erro } = useCarregar(() => api.agrupado(d, filtros), [d, JSON.stringify(filtros)]);
+  const { dados, erro, carregando, recarregar } = useCarregar(() => api.agrupado(d, filtros), [d, JSON.stringify(filtros)]);
   return (
     <section className="cartao">
       <div className="cartao-topo">
@@ -30,10 +30,11 @@ function Bloco({ d, filtros, setFiltros, navegar }: { d: Dimensao; filtros: Filt
           </button>
         )}
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="tabela" linhas={TOP} />}
       {dados && dados.length === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {dados && dados.length > 0 && (
-        <TabelaGrupo dimensao={d} dados={dados.slice(0, TOP)} compacta onSelecionar={(g) => {
+        <TabelaGrupo dimensao={d} dados={dados.slice(0, TOP)} compacta recarregando={carregando} onSelecionar={(g) => {
           const f = filtroDoGrupo(d, g, filtros);
           if (f) setFiltros(f);
         }} />
@@ -46,7 +47,7 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
   barra: ReactNode; filtros: Filtros; setFiltros: (f: Filtros) => void; navegar: Navegar; aposMudanca: () => void; temDados: boolean;
 }) {
   const chave = JSON.stringify(filtros);
-  const { dados: r, erro } = useCarregar(() => api.resumo(filtros), [chave]);
+  const { dados: r, erro, recarregar } = useCarregar(() => api.resumo(filtros), [chave]);
   const [ocupado, setOcupado] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
@@ -93,7 +94,8 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
         sub={r?.periodo.inicio ? `CT-e emitidos de ${fmt.data(r.periodo.inicio)} a ${fmt.data(r.periodo.fim)}` : "Nenhum CT-e no filtro"}
         acoes={<BotaoExportar href={api.urlExcel(filtros)}>Exportar Excel</BotaoExportar>}
       />
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!r && !erro && <Esqueleto tipo="kpis" />}
       {r && (
         <>
           <section className="kpis">

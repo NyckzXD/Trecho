@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -22,7 +22,7 @@ export function Cabecalho({ titulo, sub, acoes }: { titulo: string; sub?: ReactN
   return (
     <header className="cabecalho">
       <div>
-        <h1>{titulo}</h1>
+        <h1 tabIndex={-1}>{titulo}</h1>
         {sub && <p className="sub">{sub}</p>}
       </div>
       {acoes && <div className="acoes">{acoes}</div>}
@@ -30,8 +30,56 @@ export function Cabecalho({ titulo, sub, acoes }: { titulo: string; sub?: ReactN
   );
 }
 
-export function Erro({ msg }: { msg: string | null }) {
-  return msg ? <div className="alerta erro" role="alert">{msg}</div> : null;
+export function Erro({ msg, onTentar }: { msg: string | null; onTentar?: () => void }) {
+  if (!msg) return null;
+  return (
+    <div className="alerta erro" role="alert">
+      <span>{msg}</span>
+      {onTentar && (
+        <button className="btn pequeno" onClick={onTentar}>
+          Tentar novamente
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Marcador de carregamento com o formato do conteúdo que vem (evita a tela em branco e o "pulo" quando os dados chegam). */
+export function Esqueleto({ tipo, linhas = 6 }: { tipo: "tabela" | "kpis" | "grafico" | "grade"; linhas?: number }) {
+  const anuncio = <span className="sr">Carregando…</span>;
+  if (tipo === "kpis")
+    return (
+      <div className="kpis" role="status">
+        {anuncio}
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="esq esq-kpi" aria-hidden="true" />
+        ))}
+      </div>
+    );
+  if (tipo === "grafico")
+    return (
+      <div role="status">
+        {anuncio}
+        <div className="esq esq-grafico" aria-hidden="true" />
+      </div>
+    );
+  if (tipo === "grade")
+    return (
+      <div className="grade-mini" role="status">
+        {anuncio}
+        {Array.from({ length: linhas }, (_, i) => (
+          <div key={i} className="esq esq-mini" aria-hidden="true" />
+        ))}
+      </div>
+    );
+  return (
+    <div className="esq-tabela" role="status">
+      {anuncio}
+      {Array.from({ length: linhas }, (_, i) => (
+        <div key={i} className="esq esq-linha" aria-hidden="true" />
+      ))}
+    </div>
+  );
 }
 
 export function Vazio({ children }: { children: ReactNode }) {
@@ -67,26 +115,56 @@ export function BotaoExportar({ href, children = "Exportar Excel" }: { href: str
   );
 }
 
+/**
+ * Painel lateral modal. Usa <dialog> nativo com showModal(): o foco entra na gaveta e fica preso nela,
+ * o resto da página fica inerte, Esc fecha e, ao fechar, o foco volta para quem abriu.
+ */
 export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean; onFechar: () => void; titulo: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const anterior = useRef<HTMLElement | null>(null);
+  const tituloId = useId();
+
   useEffect(() => {
-    if (!aberta) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [aberta, onFechar]);
-  if (!aberta) return null;
+    const d = ref.current;
+    if (!d) return;
+    if (aberta && !d.open) {
+      anterior.current = document.activeElement as HTMLElement | null;
+      d.showModal();
+    } else if (!aberta && d.open) {
+      d.close();
+    }
+  }, [aberta]);
+
+  // Fechou por qualquer caminho (Esc, botão, clique fora): devolve o foco a quem abriu.
+  const aoFechar = () => {
+    const el = anterior.current;
+    anterior.current = null;
+    if (el?.isConnected) el.focus({ preventScroll: true });
+  };
+
   return (
-    <div className="gaveta-fundo" onClick={onFechar}>
-      <aside className="gaveta" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <dialog
+      ref={ref}
+      className="gaveta"
+      aria-labelledby={tituloId}
+      onCancel={(e) => {
+        e.preventDefault();
+        onFechar();
+      }}
+      onClose={aoFechar}
+      // o próprio <dialog> só recebe o clique quando ele cai no fundo escurecido (::backdrop)
+      onClick={(e) => e.target === e.currentTarget && onFechar()}
+    >
+      <div className="gaveta-interna">
         <div className="gaveta-topo">
-          <h2>{titulo}</h2>
+          <h2 id={tituloId}>{titulo}</h2>
           <button className="btn-icone" onClick={onFechar} aria-label="Fechar">
-            ×
+            <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div className="gaveta-corpo">{children}</div>
-      </aside>
-    </div>
+        <div className="gaveta-corpo">{aberta && children}</div>
+      </div>
+    </dialog>
   );
 }
 

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { api, fmt } from "../api";
-import { Cabecalho, Erro, useCarregar, Vazio } from "../componentes";
+import { Cabecalho, Erro, Esqueleto, useCarregar, Vazio } from "../componentes";
 
 export default function Historico({ aposMudanca }: { aposMudanca: () => void }) {
-  const { dados, erro } = useCarregar(api.importacoes, []);
+  const { dados, erro, recarregar } = useCarregar(api.importacoes, []);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
   const executar = async (msg: string, fn: () => Promise<unknown>) => {
@@ -28,7 +28,9 @@ export default function Historico({ aposMudanca }: { aposMudanca: () => void }) 
           ) : undefined
         }
       />
-      <Erro msg={erro ?? erroAcao} />
+      <Erro msg={erro} onTentar={recarregar} />
+      <Erro msg={erroAcao} />
+      {!dados && !erro && <Esqueleto tipo="tabela" />}
       {dados && dados.length === 0 && <Vazio>Nenhuma importação ainda.</Vazio>}
       {dados && dados.length > 0 && (
         <div className="tabela-envolve">

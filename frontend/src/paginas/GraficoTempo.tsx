@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { api, fmt, type Filtros, type Grupo } from "../api";
-import { Erro, useCarregar } from "../componentes";
+import { Erro, Esqueleto, useCarregar } from "../componentes";
 import TabelaGrupo from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
 import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
@@ -51,7 +51,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
   const [verTabela, setVerTabela] = useState(false);
   const [foco, setFoco] = useState<number | null>(null);
   const { ref, largura } = useLargura();
-  const { dados, erro, carregando } = useCarregar(() => api.agrupado(escala, filtros), [escala, JSON.stringify(filtros)]);
+  const { dados, erro, carregando, recarregar } = useCarregar(() => api.agrupado(escala, filtros), [escala, JSON.stringify(filtros)]);
 
   useEffect(() => setEscala(escalaInicial), [escalaInicial]);
   useEffect(() => setFoco(null), [dados]);
@@ -130,7 +130,8 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
           </div>
         </div>
       </div>
-      <Erro msg={erro} />
+      <Erro msg={erro} onTentar={recarregar} />
+      {!dados && !erro && <Esqueleto tipo="grafico" />}
       {dados && n === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {n > 0 && (
         <>

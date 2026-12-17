@@ -164,7 +164,12 @@ export interface Pagina<T> {
 type Params = Record<string, string | number | boolean | undefined | null>;
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
+  let r: Response;
+  try {
+    r = await fetch(url, init);
+  } catch {
+    throw new Error("Não foi possível falar com o servidor. Verifique se o backend está rodando e tente de novo.");
+  }
   if (!r.ok) {
     let msg = `Erro ${r.status}`;
     try {
