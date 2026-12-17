@@ -5,7 +5,6 @@ Não precisa de planilha: tudo vem dos XMLs.
 
 **Stack:** React + Vite (frontend) · FastAPI + SQLAlchemy (backend) · PostgreSQL (SQLite em desenvolvimento).
 
-
 ## Jeito mais fácil de abrir
 
 Dê dois cliques em **`iniciar.bat`**. Na primeira vez ele instala o que falta (leva alguns minutos e precisa de
@@ -68,14 +67,14 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 
 ## Telas
 
-| Tela | O que mostra |
-|---|---|
-| Visão geral | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
-| Resumos | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável |
-| Viagens | Uma linha por MDF-e com faturamento, peso e CT-e da viagem |
-| CT-e | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos) |
-| Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados |
-| Histórico | Importações feitas, com opção de excluir uma ou limpar tudo |
+| Tela         | O que mostra                                                                                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
+| Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
+| Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem                                                                                                                                  |
+| CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
+| Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados                                                                                                        |
+| Histórico    | Importações feitas, com opção de excluir uma ou limpar tudo                                                                                                                                 |
 
 Os filtros (período, placa, motorista, cliente, UF de destino, rota) ficam no topo e valem para todas as telas
 de análise. Clicar numa linha de resumo aplica aquele filtro. Na tela Viagens, o período usa a data do MDF-e.
@@ -85,16 +84,16 @@ de viagens e CT-e, sempre respeitando os filtros aplicados.
 
 ## API
 
-| Método | Rota | |
-|---|---|---|
-| POST | `/api/importacoes` | envia XMLs/zip (campo `arquivos`) |
-| GET | `/api/resumo` | totais |
-| GET | `/api/agrupado/{dimensao}` | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem` |
-| GET | `/api/serie/{dimensao}` | `placa`, `motorista`, `tomador`, `rota`... ao longo do tempo (`escala=dia\|mes`, `top=8`; o resto vem somado em "Outros") |
-| GET | `/api/viagens`, `/api/viagens/{id}` | viagens (MDF-e) e detalhe com os CT-e |
-| GET | `/api/ctes` | CT-e (`situacao=valido` por padrão) |
-| GET | `/api/opcoes` | valores para os filtros |
-| GET | `/api/relatorios/faturamento.xlsx` | relatório Excel |
+| Método | Rota                                |                                                                                                                           |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/importacoes`                  | envia XMLs/zip (campo `arquivos`)                                                                                         |
+| GET    | `/api/resumo`                       | totais                                                                                                                    |
+| GET    | `/api/agrupado/{dimensao}`          | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem`                    |
+| GET    | `/api/serie/{dimensao}`             | `placa`, `motorista`, `tomador`, `rota`... ao longo do tempo (`escala=dia\|mes`, `top=8`; o resto vem somado em "Outros") |
+| GET    | `/api/viagens`, `/api/viagens/{id}` | viagens (MDF-e) e detalhe com os CT-e                                                                                     |
+| GET    | `/api/ctes`                         | CT-e (`situacao=valido` por padrão)                                                                                       |
+| GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
+| GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
 Todas as consultas aceitam `inicio`, `fim` (AAAA-MM-DD), `placa`, `motorista` (CPF), `tomador` (CNPJ), `rota`,
 `uf_origem`, `uf_destino`, `emitente`. Use `placa=-` para "sem placa".
