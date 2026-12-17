@@ -63,13 +63,8 @@ export default function App() {
       </a>
       <nav className="lateral" aria-label="Principal">
         <div className="marca">
-          <span className="logo" aria-hidden="true">
-            T
-          </span>
-          <div>
-            <strong>Trecho</strong>
-            <small>CT-e · MDF-e</small>
-          </div>
+          <img src="/logo-negativo.svg" alt="Trecho" width={124} height={22} />
+          <small>CT-e · MDF-e</small>
         </div>
         <ul>
           {MENU.map((m) => (
@@ -86,7 +81,8 @@ export default function App() {
         </ul>
       </nav>
       <main className="conteudo" id="conteudo" tabIndex={-1}>
-        <div key={`${pagina}-${versao}`}>
+        {/* a importação não remonta após importar: os cartões de resultado precisam continuar na tela */}
+        <div key={pagina === "importar" ? pagina : `${pagina}-${versao}`}>
           {pagina === "painel" && <Painel barra={barra} filtros={filtros} setFiltros={setFiltros} navegar={navegar} aposMudanca={aposMudanca} temDados={!!temDados} />}
           {pagina === "resumos" && <Resumos barra={barra} filtros={filtros} setFiltros={setFiltros} dimensao={dimensao} setDimensao={setDimensao} navegar={navegar} />}
           {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} />}
