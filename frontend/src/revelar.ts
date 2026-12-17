@@ -33,11 +33,11 @@ const EFEITOS: Efeito[] = [
     ].join(","),
     inicio: "revelar",
     fim: "revelado",
-    passoMs: 70,
+    passoMs: 50,
     atrasoBaseMs: 0,
-    atrasoMaxMs: 420,
+    atrasoMaxMs: 250,
   },
-  { seletor: ".tabela tbody tr", inicio: "revelar-linha", fim: "revelado", passoMs: 35, atrasoBaseMs: 80, atrasoMaxMs: 600 },
+  { seletor: ".tabela tbody tr", inicio: "revelar-linha", fim: "revelado", passoMs: 20, atrasoBaseMs: 40, atrasoMaxMs: 240 },
   // Observa o trilho, não o preenchimento: recortado (clip-path), o preenchimento conta como fora da tela.
   { seletor: ".barra", inicio: "encher", fim: "cheia", passoMs: 60, atrasoBaseMs: 250, atrasoMaxMs: 900 },
 ];
@@ -61,7 +61,8 @@ export function iniciarRevelacao(raiz: HTMLElement) {
         io.unobserve(el);
       }
     },
-    { rootMargin: "0px 0px -40px 0px", threshold: 0.05 },
+    // Dispara um pouco antes de o elemento entrar na tela: rolando rápido, ele já está visível quando chega.
+    { rootMargin: "0px 0px 120px 0px", threshold: 0 },
   );
 
   const varrer = () => {

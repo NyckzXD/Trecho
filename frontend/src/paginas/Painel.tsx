@@ -94,6 +94,7 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
         sub={r?.periodo.inicio ? `CT-e emitidos de ${fmt.data(r.periodo.inicio)} a ${fmt.data(r.periodo.fim)}` : "Nenhum CT-e no filtro"}
         acoes={<BotaoExportar href={api.urlExcel(filtros)}>Exportar Excel</BotaoExportar>}
       />
+      {barra}
       <Erro msg={erro} onTentar={recarregar} />
       {!r && !erro && <Esqueleto tipo="kpis" />}
       {r && (
@@ -134,7 +135,6 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
           )}
         </>
       )}
-      {barra}
       <GraficoTempo filtros={filtros} setFiltros={setFiltros} escalaInicial={escalaPara(r?.periodo)} />
       <GradeSerie filtros={filtros} setFiltros={setFiltros} escalaInicial={escalaPara(r?.periodo)} />
       <div className="grade-2">
