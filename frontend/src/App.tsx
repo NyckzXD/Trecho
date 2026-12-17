@@ -81,7 +81,8 @@ export default function App() {
         </ul>
       </nav>
       <main className="conteudo" id="conteudo" tabIndex={-1}>
-        <div key={`${pagina}-${versao}`}>
+        {/* a importação não remonta após importar: os cartões de resultado precisam continuar na tela */}
+        <div key={pagina === "importar" ? pagina : `${pagina}-${versao}`}>
           {pagina === "painel" && <Painel barra={barra} filtros={filtros} setFiltros={setFiltros} navegar={navegar} aposMudanca={aposMudanca} temDados={!!temDados} />}
           {pagina === "resumos" && <Resumos barra={barra} filtros={filtros} setFiltros={setFiltros} dimensao={dimensao} setDimensao={setDimensao} navegar={navegar} />}
           {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} />}
