@@ -2,7 +2,9 @@
 
 import hashlib
 import io
+import re
 import zipfile
+import zlib
 from datetime import date
 
 from pathlib import Path
@@ -12,7 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from starlette.datastructures import UploadFile as StarletteUpload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
 from . import analise
@@ -20,7 +22,7 @@ from .analise import DIMENSOES, Filtros
 from .database import get_db, migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
-from .models import Cte, Evento, Importacao, Mdfe
+from .models import Cte, Evento, Importacao, Mdfe, XmlArquivo
 from .parsers.xml_fiscal import CteLido, EventoLido, MdfeLido, XmlNaoReconhecido, ler_xml
 from .vinculo import vincular
 
@@ -135,6 +137,12 @@ async def importar(arquivos: list[UploadFile], db: Session):
     ctes = {c.chave: c for c in db.scalars(select(Cte))}
     mdfes = {m.chave: m for m in db.scalars(select(Mdfe))}
     eventos = {(e.chave_documento, e.tipo_evento) for e in db.scalars(select(Evento))}
+    xmls_guardados = set(db.scalars(select(XmlArquivo.hash)))
+
+    def guardar_xml(h: str, xml: bytes) -> None:
+        if h not in xmls_guardados:
+            xmls_guardados.add(h)
+            db.add(XmlArquivo(hash=h, conteudo=zlib.compress(xml, 6)))
     cont = {"arquivos": 0, "ctes": 0, "mdfes": 0, "eventos": 0, "ignorados": 0, "erros": 0}
 
     for arq in arquivos:
@@ -155,6 +163,7 @@ async def importar(arquivos: list[UploadFile], db: Session):
                 continue
             hashes.add(h)
             doc, nome = leitura.documento, nome[:255]
+            guardar_xml(h, xml)  # se o documento acabar ignorado, o XML órfão sai na limpeza do fim
             if isinstance(doc, CteLido):
                 existente = ctes.get(doc.chave)
                 if existente is None:
@@ -209,9 +218,17 @@ async def importar(arquivos: list[UploadFile], db: Session):
     for k, v in cont.items():
         setattr(imp, k, v)
     imp.mensagens = msgs[:500]
+    db.flush()
+    _limpar_xmls_orfaos(db)
     db.commit()
     vincular(db)
     return imp_json(imp)
+
+
+def _limpar_xmls_orfaos(db: Session) -> None:
+    """Apaga XMLs guardados que nenhum CT-e, MDF-e ou evento usa mais."""
+    em_uso = union(select(Cte.arquivo_hash), select(Mdfe.arquivo_hash), select(Evento.arquivo_hash))
+    db.execute(delete(XmlArquivo).where(XmlArquivo.hash.not_in(em_uso)))
 
 
 def imp_json(i: Importacao) -> dict:
@@ -236,6 +253,8 @@ def excluir_importacao(imp_id: int, db: Session = Depends(get_db)):
     for modelo in (Cte, Mdfe, Evento):
         db.execute(delete(modelo).where(modelo.importacao_id == imp_id))
     db.delete(imp)
+    db.flush()
+    _limpar_xmls_orfaos(db)
     db.commit()
     vincular(db)
     return {"ok": True}
@@ -244,7 +263,7 @@ def excluir_importacao(imp_id: int, db: Session = Depends(get_db)):
 @app.delete("/api/dados")
 def limpar_base(db: Session = Depends(get_db)):
     db.query(Cte).update({Cte.mdfe_id: None})
-    for modelo in (Cte, Mdfe, Evento, Importacao):
+    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo):
         db.execute(delete(modelo))
     db.commit()
     return {"ok": True}
@@ -323,6 +342,72 @@ def listar_ctes(situacao: str | None = "valido", busca: str | None = None, limit
     soma = db.scalar(select(func.coalesce(func.sum(q.subquery().c.valor_prestacao), 0)))
     return {"total": total, "faturamento": float(soma or 0),
             "itens": [analise.cte_json(c) for c in db.scalars(q.offset(inicio_pag).limit(limite))]}
+
+
+# ---------- download dos XMLs ----------
+
+SEM_XML = "O XML original não foi guardado (o arquivo foi importado antes desta versão). Importe-o de novo para poder baixar."
+
+
+def _anexo(conteudo: bytes, nome: str, tipo: str) -> Response:
+    return Response(conteudo, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
+def _xmls(db: Session, hashes: list[str]) -> dict[str, bytes]:
+    if not hashes:
+        return {}
+    return {x.hash: zlib.decompress(x.conteudo) for x in db.scalars(select(XmlArquivo).where(XmlArquivo.hash.in_(hashes)))}
+
+
+@app.get("/api/ctes/{cte_id}/xml")
+def baixar_xml_cte(cte_id: int, db: Session = Depends(get_db)):
+    c = db.get(Cte, cte_id)
+    if not c:
+        raise HTTPException(404, "CT-e não encontrado.")
+    xml = _xmls(db, [c.arquivo_hash]).get(c.arquivo_hash)
+    if xml is None:
+        raise HTTPException(404, SEM_XML)
+    return _anexo(xml, f"{c.chave}-cte.xml", "application/xml")
+
+
+@app.get("/api/viagens/{ref}/xml.zip")
+def baixar_xmls_viagem(ref: str, db: Session = Depends(get_db)):
+    """Zip com o XML do MDF-e (quando houver) e os XMLs de todos os CT-e da viagem."""
+    mdfe = None
+    if ref.startswith("R"):
+        romaneio = ref[1:]
+        ctes = list(db.scalars(select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio).order_by(Cte.emissao, Cte.id)))
+        nome = f"viagem-romaneio-{re.sub(r'[^0-9A-Za-z_-]', '_', romaneio)[:40]}"
+    else:
+        try:
+            mdfe = db.get(Mdfe, int(ref.removeprefix("M")))
+        except ValueError:
+            mdfe = None
+        if not mdfe:
+            raise HTTPException(404, "Viagem não encontrada.")
+        ctes = list(db.scalars(select(Cte).where(Cte.mdfe_id == mdfe.id).order_by(Cte.emissao, Cte.id)))
+        nome = f"viagem-mdfe-{mdfe.numero or mdfe.id}"
+    if not ctes and not mdfe:
+        raise HTTPException(404, "Viagem não encontrada.")
+
+    docs = [(f"{c.chave}-cte.xml", c.arquivo_hash, f"CT-e {c.numero}") for c in ctes]
+    if mdfe:
+        docs.insert(0, (f"{mdfe.chave}-mdfe.xml", mdfe.arquivo_hash, f"MDF-e {mdfe.numero}"))
+    xmls = _xmls(db, [h for _, h, _ in docs])
+    faltando = [rotulo for _, h, rotulo in docs if h not in xmls]
+    if len(faltando) == len(docs):
+        raise HTTPException(404, SEM_XML)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arquivo, h, _ in docs:
+            if h in xmls:
+                zf.writestr(arquivo, xmls[h])
+        if faltando:
+            zf.writestr("LEIA-ME.txt", "Estes documentos da viagem não estão no zip porque o XML original não foi guardado\r\n"
+                        "(importados antes desta versão). Importe-os de novo para incluí-los:\r\n\r\n"
+                        + "\r\n".join(faltando) + "\r\n")
+    return _anexo(buf.getvalue(), f"{nome}.zip", "application/zip")
 
 
 @app.get("/api/relatorios/faturamento.xlsx")

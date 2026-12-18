@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { baixar } from "./api";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -104,14 +106,77 @@ export function Paginacao({ total, inicio, limite, onChange }: { total: number; 
   );
 }
 
+function IconeBaixar() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 2v8m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function BotaoExportar({ href, children = "Exportar Excel" }: { href: string; children?: ReactNode }) {
   return (
     <a className="btn" href={href} download>
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 2v8m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <IconeBaixar />
       {children}
     </a>
+  );
+}
+
+/**
+ * Botão que baixa um arquivo da API e mostra o erro do servidor, se houver. Com texto, o erro aparece logo abaixo;
+ * só com ícone (dentro de tabelas), aparece num balão ao lado, que some ao clicar, rolar a página ou depois de alguns segundos.
+ */
+export function BotaoBaixar({ url, children, rotulo, pequeno }: { url: string; children?: ReactNode; rotulo?: string; pequeno?: boolean }) {
+  const [baixando, setBaixando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [posicao, setPosicao] = useState<{ top: number; right: number } | null>(null);
+  const botao = useRef<HTMLButtonElement>(null);
+  const balao = !children;
+  useEffect(() => setErro(null), [url]);
+  useEffect(() => {
+    if (!erro || !balao) return;
+    const fechar = () => setErro(null);
+    const t = setTimeout(fechar, 7000);
+    window.addEventListener("scroll", fechar, true);
+    window.addEventListener("pointerdown", fechar);
+    return () => (clearTimeout(t), window.removeEventListener("scroll", fechar, true), window.removeEventListener("pointerdown", fechar));
+  }, [erro, balao]);
+  const clicar = async () => {
+    setBaixando(true);
+    setErro(null);
+    try {
+      await baixar(url);
+    } catch (e) {
+      const r = botao.current?.getBoundingClientRect();
+      if (r) setPosicao({ top: r.top + r.height / 2, right: window.innerWidth - r.left + 8 });
+      setErro((e as Error).message);
+    } finally {
+      setBaixando(false);
+    }
+  };
+  return (
+    <span className="baixar">
+      <button ref={botao} type="button" className={pequeno ? "btn pequeno" : "btn"} onClick={clicar} disabled={baixando} aria-label={rotulo} title={rotulo}>
+        <IconeBaixar />
+        {children}
+      </button>
+      {erro && !balao && (
+        <span className="pequeno txt-alerta" role="alert">
+          {erro}
+        </span>
+      )}
+      {/* no <body> (ou no <dialog> da gaveta, que fica por cima de tudo): fora de ancestrais com transform/overflow */}
+      {erro &&
+        balao &&
+        posicao &&
+        createPortal(
+          <span className="pequeno baixar-balao" style={posicao} role="alert">
+            {erro}
+          </span>,
+          botao.current?.closest("dialog") ?? document.body,
+        )}
+    </span>
   );
 }
 

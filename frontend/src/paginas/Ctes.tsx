@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, fmt, FONTE_CTE, SITUACAO, type Cte, type Filtros } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+import { BotaoBaixar, BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
 
@@ -9,64 +9,69 @@ function DetalheCte({ c, onFechar }: { c: Cte | null; onFechar: () => void }) {
   return (
     <Gaveta aberta={c !== null} onFechar={onFechar} titulo={c ? `CT-e ${c.numero} / série ${c.serie ?? "—"}` : "CT-e"}>
       {c && (
-        <dl className="campos">
-          <dt>Situação</dt>
-          <dd className={c.situacao !== "valido" ? "txt-alerta" : ""}>{SITUACAO[c.situacao] ?? c.situacao}</dd>
-          <dt>Emissão</dt>
-          <dd>{fmt.dataHora(c.emissao)}</dd>
-          <dt>Valor da prestação</dt>
-          <dd className="forte">{fmt.moeda(c.valor_prestacao)}</dd>
-          <dt>Componentes</dt>
-          <dd>
-            {Object.entries(c.componentes).map(([k, v]) => (
-              <div key={k} className="pequeno">
-                {k}: {fmt.moeda(Number(v))}
-              </div>
-            ))}
-          </dd>
-          <dt>ICMS</dt>
-          <dd>{fmt.moeda(c.valor_icms)}</dd>
-          <dt>Tomador</dt>
-          <dd>{c.tomador_nome ?? "—"}</dd>
-          <dt>Remetente</dt>
-          <dd>{c.remetente_nome ?? "—"}</dd>
-          <dt>Destinatário</dt>
-          <dd>{c.destinatario_nome ?? "—"}</dd>
-          <dt>Rota</dt>
-          <dd>{c.rota ?? "—"}</dd>
-          <dt>Carga</dt>
-          <dd>
-            {c.produto ?? "—"} · {fmt.kg(c.peso_kg)} · {fmt.moeda(c.valor_carga)}
-          </dd>
-          <dt>Placa</dt>
-          <dd className="mono">{c.placa ?? <span className="txt-alerta">não identificada</span>}</dd>
-          <dt>Motorista</dt>
-          <dd>{c.motorista_nome ?? <span className="txt-alerta">não identificado</span>}</dd>
-          <dt>Origem</dt>
-          <dd>
-            {c.origem_veiculo === "mdfe" && "MDF-e da viagem"}
-            {c.origem_veiculo === "cte" && `Sem MDF-e importado; lido do ${FONTE_CTE[c.fonte_veiculo_xml ?? ""] ?? "CT-e"}`}
-            {!c.origem_veiculo && <span className="mudo">sem MDF-e e sem placa no CT-e</span>}
-            {c.origem_veiculo === "mdfe" && c.placa_xml && c.placa_xml !== c.placa && (
-              <div className="txt-alerta pequeno">O CT-e informa outra placa: {c.placa_xml}</div>
-            )}
-          </dd>
-          <dt>Viagem</dt>
-          <dd>
-            {c.mdfe_id ? "MDF-e importado" : c.romaneio ? `Romaneio ${c.romaneio} (sem MDF-e)` : <span className="mudo">sem MDF-e nem romaneio</span>}
-            {c.mdfe_id && c.romaneio && <div className="mudo pequeno">Romaneio {c.romaneio}</div>}
-          </dd>
-          <dt>NF-e</dt>
-          <dd className="mono pequeno">
-            {c.chaves_nfe.map((k) => (
-              <div key={k}>{fmt.chave(k)}</div>
-            ))}
-          </dd>
-          <dt>Chave</dt>
-          <dd className="mono pequeno">{fmt.chave(c.chave)}</dd>
-          <dt>Arquivo</dt>
-          <dd className="quebra pequeno">{c.arquivo_nome}</dd>
-        </dl>
+        <>
+          <div className="acoes-detalhe">
+            <BotaoBaixar url={api.urlXmlCte(c.id)}>Baixar XML</BotaoBaixar>
+          </div>
+          <dl className="campos">
+            <dt>Situação</dt>
+            <dd className={c.situacao !== "valido" ? "txt-alerta" : ""}>{SITUACAO[c.situacao] ?? c.situacao}</dd>
+            <dt>Emissão</dt>
+            <dd>{fmt.dataHora(c.emissao)}</dd>
+            <dt>Valor da prestação</dt>
+            <dd className="forte">{fmt.moeda(c.valor_prestacao)}</dd>
+            <dt>Componentes</dt>
+            <dd>
+              {Object.entries(c.componentes).map(([k, v]) => (
+                <div key={k} className="pequeno">
+                  {k}: {fmt.moeda(Number(v))}
+                </div>
+              ))}
+            </dd>
+            <dt>ICMS</dt>
+            <dd>{fmt.moeda(c.valor_icms)}</dd>
+            <dt>Tomador</dt>
+            <dd>{c.tomador_nome ?? "—"}</dd>
+            <dt>Remetente</dt>
+            <dd>{c.remetente_nome ?? "—"}</dd>
+            <dt>Destinatário</dt>
+            <dd>{c.destinatario_nome ?? "—"}</dd>
+            <dt>Rota</dt>
+            <dd>{c.rota ?? "—"}</dd>
+            <dt>Carga</dt>
+            <dd>
+              {c.produto ?? "—"} · {fmt.kg(c.peso_kg)} · {fmt.moeda(c.valor_carga)}
+            </dd>
+            <dt>Placa</dt>
+            <dd className="mono">{c.placa ?? <span className="txt-alerta">não identificada</span>}</dd>
+            <dt>Motorista</dt>
+            <dd>{c.motorista_nome ?? <span className="txt-alerta">não identificado</span>}</dd>
+            <dt>Origem</dt>
+            <dd>
+              {c.origem_veiculo === "mdfe" && "MDF-e da viagem"}
+              {c.origem_veiculo === "cte" && `Sem MDF-e importado; lido do ${FONTE_CTE[c.fonte_veiculo_xml ?? ""] ?? "CT-e"}`}
+              {!c.origem_veiculo && <span className="mudo">sem MDF-e e sem placa no CT-e</span>}
+              {c.origem_veiculo === "mdfe" && c.placa_xml && c.placa_xml !== c.placa && (
+                <div className="txt-alerta pequeno">O CT-e informa outra placa: {c.placa_xml}</div>
+              )}
+            </dd>
+            <dt>Viagem</dt>
+            <dd>
+              {c.mdfe_id ? "MDF-e importado" : c.romaneio ? `Romaneio ${c.romaneio} (sem MDF-e)` : <span className="mudo">sem MDF-e nem romaneio</span>}
+              {c.mdfe_id && c.romaneio && <div className="mudo pequeno">Romaneio {c.romaneio}</div>}
+            </dd>
+            <dt>NF-e</dt>
+            <dd className="mono pequeno">
+              {c.chaves_nfe.map((k) => (
+                <div key={k}>{fmt.chave(k)}</div>
+              ))}
+            </dd>
+            <dt>Chave</dt>
+            <dd className="mono pequeno">{fmt.chave(c.chave)}</dd>
+            <dt>Arquivo</dt>
+            <dd className="quebra pequeno">{c.arquivo_nome}</dd>
+          </dl>
+        </>
       )}
     </Gaveta>
   );
@@ -124,6 +129,7 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
                 <th>Motorista</th>
                 <th className="num">Peso</th>
                 <th className="num">Valor</th>
+                <th className="col-acao">XML</th>
               </tr>
             </thead>
             <tbody>
@@ -149,6 +155,9 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
                   <td>{c.motorista_nome ?? <span className="mudo">—</span>}</td>
                   <td className="num nowrap">{fmt.ton(c.peso_kg)}</td>
                   <td className="num nowrap forte">{fmt.moeda(c.valor_prestacao)}</td>
+                  <td className="col-acao" onClick={(e) => e.stopPropagation()}>
+                    <BotaoBaixar pequeno url={api.urlXmlCte(c.id)} rotulo={`Baixar XML do CT-e ${c.numero}`} />
+                  </td>
                 </tr>
               ))}
             </tbody>

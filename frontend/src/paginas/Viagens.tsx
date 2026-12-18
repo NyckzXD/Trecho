@@ -1,9 +1,90 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, fmt, SITUACAO, type Filtros, type Viagem } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+import { BotaoBaixar, BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
+
+const VISIVEIS = 5;
+
+/**
+ * Tabela que mostra só as primeiras linhas e metade da seguinte, sob um degradê, com um botão para abrir o resto.
+ * A altura é medida nas linhas de verdade (elas variam com o tamanho do texto) e a abertura é animada.
+ */
+function TabelaRecolhivel({ linhas, children }: { linhas: number; children: ReactNode }) {
+  const caixa = useRef<HTMLDivElement>(null);
+  const [aberta, setAberta] = useState(false);
+  const [recolhida, setRecolhida] = useState<number | null>(null); // altura recolhida, em px
+  const [animando, setAnimando] = useState<string | null>(null); // max-height durante a transição
+  const recolhivel = linhas > VISIVEIS + 1;
+
+  useLayoutEffect(() => {
+    const el = caixa.current;
+    if (!el || !recolhivel) return;
+    const medir = () => {
+      const linha = el.querySelectorAll<HTMLElement>("tbody tr")[VISIVEIS];
+      if (!linha) return;
+      const r = linha.getBoundingClientRect();
+      setRecolhida(Math.round(r.top - el.getBoundingClientRect().top + r.height / 2));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el.querySelector("table")!);
+    return () => ro.disconnect();
+  }, [recolhivel, linhas]);
+
+  // linhas escondidas não recebem foco nem cliques
+  useLayoutEffect(() => {
+    caixa.current?.querySelectorAll<HTMLElement>("tbody tr").forEach((tr, i) => (tr.inert = recolhivel && !aberta && i >= VISIVEIS));
+  }, [aberta, recolhivel, linhas]);
+
+  // terminada a abertura, tira o limite (a lista pode mudar de altura depois); o timeout cobre transição que não dispara
+  useEffect(() => {
+    if (!aberta || animando === "none") return;
+    const t = setTimeout(() => setAnimando("none"), 500);
+    return () => clearTimeout(t);
+  }, [aberta, animando]);
+
+  if (!recolhivel) return <div className="tabela-envolve">{children}</div>;
+
+  const alternar = () => {
+    const el = caixa.current!;
+    if (!aberta) {
+      setAnimando(`${el.scrollHeight}px`);
+      setAberta(true);
+      return;
+    }
+    // sai de "none" para a altura atual (que dá para animar), força o layout e só então recolhe
+    flushSync(() => setAnimando(`${el.scrollHeight}px`));
+    void el.offsetHeight;
+    setAnimando(null);
+    setAberta(false);
+    const rolagem = el.closest(".gaveta-corpo");
+    if (rolagem && el.getBoundingClientRect().top < rolagem.getBoundingClientRect().top) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <div className="recolhivel">
+      <div
+        ref={caixa}
+        className={`tabela-envolve ${aberta ? "aberta" : "recolhida"}`}
+        style={{ maxHeight: animando ?? (recolhida != null ? `${recolhida}px` : "22rem") }}
+        onTransitionEnd={(e) => e.target === caixa.current && e.propertyName === "max-height" && aberta && setAnimando("none")}
+      >
+        {children}
+      </div>
+      <div className="mostrar-mais">
+        <button type="button" className="btn-mostrar" aria-expanded={aberta} onClick={alternar}>
+          {aberta ? "Mostrar menos" : `Mostrar mais ${linhas - VISIVEIS} CT-e`}
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const nomeViagem = (v: Viagem) => (v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`);
 
@@ -21,6 +102,9 @@ function DetalheViagem({ id, onFechar }: { id: string | null; onFechar: () => vo
             <span className="mudo pequeno">
               {v.ctes} CT-e{v.ctes_declarados != null && v.ctes_declarados !== v.ctes ? ` (o MDF-e declara ${v.ctes_declarados})` : ""}
             </span>
+          </div>
+          <div className="acoes-detalhe">
+            <BotaoBaixar url={api.urlXmlViagem(v.ref)}>Baixar XMLs da viagem (.zip)</BotaoBaixar>
           </div>
           {v.tipo === "romaneio" && (
             <p className="aviso neutro pequeno">
@@ -62,14 +146,17 @@ function DetalheViagem({ id, onFechar }: { id: string | null; onFechar: () => vo
               </>
             )}
           </dl>
-          <h3>CT-e da viagem</h3>
-          <div className="tabela-envolve">
+          <h3>
+            CT-e da viagem <span className="mudo contagem">{v.lista_ctes.length}</span>
+          </h3>
+          <TabelaRecolhivel key={v.ref} linhas={v.lista_ctes.length}>
             <table className="tabela">
               <thead>
                 <tr>
                   <th>CT-e</th>
                   <th>Cliente / destino</th>
                   <th className="num">Valor</th>
+                  <th className="col-acao">XML</th>
                 </tr>
               </thead>
               <tbody>
@@ -84,11 +171,14 @@ function DetalheViagem({ id, onFechar }: { id: string | null; onFechar: () => vo
                       <div className="mudo pequeno">{c.rota}</div>
                     </td>
                     <td className="num nowrap">{fmt.moeda(c.valor_prestacao)}</td>
+                    <td className="col-acao">
+                      <BotaoBaixar pequeno url={api.urlXmlCte(c.id)} rotulo={`Baixar XML do CT-e ${c.numero}`} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TabelaRecolhivel>
           {v.ctes_nao_importados.length > 0 && (
             <p className="txt-alerta pequeno">
               {v.ctes_nao_importados.length} CT-e listado(s) no MDF-e ainda não foram importados: o faturamento desta viagem está incompleto.
@@ -140,6 +230,7 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
                 <th className="num">CT-e</th>
                 <th className="num">Peso</th>
                 <th className="num">Faturamento</th>
+                <th className="col-acao">XMLs</th>
               </tr>
             </thead>
             <tbody>
@@ -159,6 +250,9 @@ export default function Viagens({ barra, filtros }: { barra: ReactNode; filtros:
                   <td className="num">{v.ctes}</td>
                   <td className="num nowrap">{fmt.ton(v.peso_kg)}</td>
                   <td className="num nowrap forte">{fmt.moeda(v.faturamento)}</td>
+                  <td className="col-acao" onClick={(e) => e.stopPropagation()}>
+                    <BotaoBaixar pequeno url={api.urlXmlViagem(v.ref)} rotulo={`Baixar XMLs da viagem ${nomeViagem(v)} (.zip)`} />
+                  </td>
                 </tr>
               ))}
             </tbody>
