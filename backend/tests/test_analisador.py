@@ -276,3 +276,61 @@ def test_serie_por_placa_no_tempo(cli):
     s = cli.get("/api/serie/placa", params={"top": 2, "escala": "mes"}).json()
     assert s["periodos"] == ["2026-11"]
     assert cli.get("/api/serie/dia").status_code == 400
+
+
+def test_download_xml_cte_e_viagem(cli):
+    import io
+    import zipfile
+    ch1, x1 = _cte(1)
+    ch2, x2 = _cte(2)
+    chm, xm = _mdfe(1, "ABC1D23", 0, [ch1, ch2])
+    _enviar(cli, {"1.xml": x1, "2.xml": x2, "m.xml": xm})
+    c = next(i for i in cli.get("/api/ctes").json()["itens"] if i["chave"] == ch1)
+    r = cli.get(f"/api/ctes/{c['id']}/xml")
+    assert r.status_code == 200 and r.content == x1
+    assert f'{ch1}-cte.xml' in r.headers["content-disposition"]
+    assert cli.get("/api/ctes/999999/xml").status_code == 404
+
+    v = cli.get("/api/viagens").json()["itens"][0]
+    r = cli.get(f"/api/viagens/{v['ref']}/xml.zip")
+    assert r.status_code == 200 and "viagem-mdfe-1.zip" in r.headers["content-disposition"]
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    assert sorted(zf.namelist()) == sorted([f"{chm}-mdfe.xml", f"{ch1}-cte.xml", f"{ch2}-cte.xml"])
+    assert zf.read(f"{ch2}-cte.xml") == x2
+    assert cli.get("/api/viagens/M999999/xml.zip").status_code == 404
+
+
+def test_download_xml_romaneio_e_xml_nao_guardado(cli):
+    import io
+    import zipfile
+    from app.database import SessionLocal
+    from app.models import XmlArquivo
+    rom = {"Romaneio": "777"}
+    ch1, x1 = _cte_obs(1, obs_cont=rom)
+    ch2, x2 = _cte_obs(2, obs_cont=rom)
+    _enviar(cli, {"1.xml": x1, "2.xml": x2})
+    zf = zipfile.ZipFile(io.BytesIO(cli.get("/api/viagens/R777/xml.zip").content))
+    assert sorted(zf.namelist()) == sorted([f"{ch1}-cte.xml", f"{ch2}-cte.xml"])
+
+    with SessionLocal() as db:  # simula CT-e importado antes de o XML ser guardado
+        db.query(XmlArquivo).delete()
+        db.commit()
+    ids = {i["chave"]: i["id"] for i in cli.get("/api/ctes").json()["itens"]}
+    r = cli.get(f"/api/ctes/{ids[ch1]}/xml")
+    assert r.status_code == 404 and "Importe" in r.json()["detail"]
+    assert cli.get("/api/viagens/R777/xml.zip").status_code == 404
+    _enviar(cli, {"1.xml": x1})  # reimportar guarda o XML
+    zf = zipfile.ZipFile(io.BytesIO(cli.get("/api/viagens/R777/xml.zip").content))
+    assert sorted(zf.namelist()) == sorted([f"{ch1}-cte.xml", "LEIA-ME.txt"])
+    assert b"CT-e 2" in zf.read("LEIA-ME.txt")
+
+
+def test_xmls_orfaos_sao_apagados(cli):
+    from app.database import SessionLocal
+    from app.models import XmlArquivo
+    imp = _enviar(cli, {"1.xml": _cte(1)[1]})
+    with SessionLocal() as db:
+        assert db.query(XmlArquivo).count() == 1
+    cli.delete(f"/api/importacoes/{imp['id']}")
+    with SessionLocal() as db:
+        assert db.query(XmlArquivo).count() == 0

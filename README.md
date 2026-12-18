@@ -82,6 +82,10 @@ de análise. Clicar numa linha de resumo aplica aquele filtro. Na tela Viagens, 
 **Exportar Excel** gera um arquivo com resumo, abas por placa, motorista, rota, cliente, mês e dia, e as listas
 de viagens e CT-e, sempre respeitando os filtros aplicados.
 
+**Baixar XML**: cada CT-e tem um botão para baixar o XML original (na lista e no detalhe), e cada viagem baixa um
+.zip com o XML do MDF-e e de todos os CT-e dela. O sistema guarda os XMLs na importação (compactados). Arquivos
+importados antes dessa função não têm o XML guardado: importe-os de novo (não duplica nada) para poder baixar.
+
 ## API
 
 | Método | Rota                                |                                                                                                                           |
@@ -92,6 +96,8 @@ de viagens e CT-e, sempre respeitando os filtros aplicados.
 | GET    | `/api/serie/{dimensao}`             | `placa`, `motorista`, `tomador`, `rota`... ao longo do tempo (`escala=dia\|mes`, `top=8`; o resto vem somado em "Outros") |
 | GET    | `/api/viagens`, `/api/viagens/{id}` | viagens (MDF-e) e detalhe com os CT-e                                                                                     |
 | GET    | `/api/ctes`                         | CT-e (`situacao=valido` por padrão)                                                                                       |
+| GET    | `/api/ctes/{id}/xml`                | XML original do CT-e                                                                                                      |
+| GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>` ou `R<romaneio>`)                                          |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 

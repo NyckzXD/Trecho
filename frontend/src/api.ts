@@ -163,7 +163,7 @@ export interface Pagina<T> {
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
-async function req<T>(url: string, init?: RequestInit): Promise<T> {
+async function buscar(url: string, init?: RequestInit): Promise<Response> {
   let r: Response;
   try {
     r = await fetch(url, init);
@@ -180,7 +180,25 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg);
   }
-  return r.json() as Promise<T>;
+  return r;
+}
+
+async function req<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await buscar(url, init)).json() as Promise<T>;
+}
+
+/** Baixa um arquivo pela API. Diferente de um link direto, mostra a mensagem do servidor quando dá erro. */
+export async function baixar(url: string): Promise<void> {
+  const r = await buscar(url);
+  const nome = /filename="?([^";]+)"?/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "arquivo";
+  const href = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
 export function qs(params: Params): string {
@@ -208,6 +226,8 @@ export const api = {
   exemplos: () => req<Importacao>("/api/exemplos", { method: "POST" }),
   limpar: () => req("/api/dados", { method: "DELETE" }),
   urlExcel: (f: Filtros) => `/api/relatorios/faturamento.xlsx${qs({ ...f })}`,
+  urlXmlCte: (id: number) => `/api/ctes/${id}/xml`,
+  urlXmlViagem: (ref: string) => `/api/viagens/${encodeURIComponent(ref)}/xml.zip`,
 };
 
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });

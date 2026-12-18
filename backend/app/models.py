@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -129,3 +129,12 @@ class Evento(Base):
     status_sefaz: Mapped[str | None] = mapped_column(String(3))
     arquivo_nome: Mapped[str] = mapped_column(String(255))
     arquivo_hash: Mapped[str] = mapped_column(String(64), index=True)
+
+
+class XmlArquivo(Base):
+    """Conteúdo original de cada XML importado (compactado com zlib), para download. Chave: SHA-256 do XML."""
+
+    __tablename__ = "xml_arquivos"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    conteudo: Mapped[bytes] = mapped_column(LargeBinary)
