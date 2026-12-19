@@ -31,3 +31,16 @@ def usuario_teste():
             u.senha_hash = gerar_hash(SENHA_TESTE)
         db.commit()
     return EMAIL_TESTE, SENHA_TESTE
+
+
+@pytest.fixture
+def dados(usuario_teste):
+    """Abre o banco de dados do usuário de teste: `with dados() as db:`."""
+    from sqlalchemy import select
+
+    from app.database import SessionLocal, abrir_dados
+    from app.models import Usuario
+
+    with SessionLocal() as db:
+        uid = db.scalar(select(Usuario.id).where(Usuario.email == EMAIL_TESTE))
+    return lambda: abrir_dados(uid)
