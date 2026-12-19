@@ -6,6 +6,14 @@
 <title>Trecho · Identidade visual</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
+  /* Inter variável (wght + opsz), arquivo local: o guia abre direto do disco, sem internet */
+  @font-face {
+    font-family: "Inter Variable";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url("fontes/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  }
   :root {
     --laranja: #FF5A1F;
     --laranja-texto: #C2410C;
@@ -15,7 +23,8 @@
     --fundo: #F4F5F7;
     --borda: #E1E4E9;
     --mudo: #5B6676;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-optical-sizing: auto;
     color: var(--asfalto);
     background: #fff;
     line-height: 1.55;
@@ -213,11 +222,11 @@
   </section>
 
   <section>
-    <header><span>05</span><h2>Tipografia</h2><p>O lettering é exclusivo da logo. Nos textos, a fonte do sistema: carrega na hora, funciona offline e lê bem números.</p></header>
+    <header><span>05</span><h2>Tipografia</h2><p>O lettering é exclusivo da logo. Nos textos, a Inter: neutra para não competir com a marca, com algarismos de largura fixa para tabelas de valores e boa leitura nos tamanhos pequenos. Vai junto com o sistema, então carrega na hora e funciona offline.</p></header>
     <div class="corpo">
       <div class="tipo">
         <div class="aa">Aa 0123</div>
-        <p style="margin-top:1rem"><code>system-ui, "Segoe UI", Roboto, Arial, sans-serif</code> · números sempre com <code>font-variant-numeric: tabular-nums</code> em tabelas e KPIs.</p>
+        <p style="margin-top:1rem"><code>"Inter Variable", system-ui, "Segoe UI", Roboto, Arial, sans-serif</code> · versão variável com ajuste óptico (pacote <code>@fontsource-variable/inter</code> no sistema, <code>fontes/</code> neste guia; licença SIL OFL 1.1) · números sempre com <code>font-variant-numeric: tabular-nums</code> em tabelas e KPIs.</p>
         <div class="escala">
           <div><small>Título · 24 / 700</small><span style="font-size:24px;font-weight:700;letter-spacing:-.015em">Faturamento por placa</span></div>
           <div><small>Seção · 17 / 650</small><span style="font-size:17px;font-weight:650">Principais clientes do mês</span></div>

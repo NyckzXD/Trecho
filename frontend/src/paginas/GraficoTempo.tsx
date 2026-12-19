@@ -3,10 +3,20 @@ import { api, fmt, type Filtros, type Grupo } from "../api";
 import { Erro, Esqueleto, useCarregar } from "../componentes";
 import TabelaGrupo from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
-import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
+import { atrasoColuna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 
 const ALTURA = 260;
-const M = { topo: 24, dir: 12, base: 28, esq: 72 };
+const M = { topo: 24, dir: 12, base: 30, esq: 72 };
+
+/** Barra em pílula: as duas pontas arredondadas, apoiada na base. Barras baixas viram uma pílula achatada. */
+function pilula(cx: number, y: number, w: number, base: number, cls: string, extra: Record<string, unknown> = {}) {
+  const h = base - y;
+  if (h < 0.5) return null;
+  const r = Math.min(w / 2, h / 2);
+  return <rect x={cx - w / 2} y={y} width={w} height={h} rx={r} ry={r} className={cls} {...extra} />;
+}
+
+const variacao = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
 
 /** Completa os dias (ou meses) sem CT-e com zero, para o eixo do tempo não pular datas. */
 function completar(grupos: Grupo[], escala: Escala): Grupo[] {
@@ -73,7 +83,8 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
   const cx = (i: number) => M.esq + banda * (i + 0.5);
   const y = (v: number) => M.topo + plotH * (1 - v / topo);
   const emLinha = escala === "dia" && n > 31; // poucos dias leem melhor como colunas
-  const larguraCol = Math.max(2, Math.min(24, banda * 0.62));
+  const larguraCol = Math.max(4, Math.min(40, banda * 0.56));
+  const nomeAnterior = escala === "mes" ? "Mês anterior" : "Dia anterior";
 
   const marcasY: number[] = [];
   for (let v = 0; v <= topo + passo / 2; v += passo) marcasY.push(v);
@@ -136,8 +147,18 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
       {n > 0 && (
         <>
           <p className="grafico-legenda mudo pequeno">
-            <span className="chave-media" aria-hidden="true" /> média de {formatar(medida, media)} por {escala === "mes" ? "mês" : "dia"}
-            {escala === "dia" && " (dias sem CT-e contam como zero)"}
+            <span className="item-legenda">
+              <span className="chave chave-serie" aria-hidden="true" /> {nomeMedida}
+            </span>
+            {!emLinha && (
+              <span className="item-legenda">
+                <span className="chave chave-fantasma" aria-hidden="true" /> {nomeAnterior}
+              </span>
+            )}
+            <span className="item-legenda">
+              <span className="chave-media" aria-hidden="true" /> média de {formatar(medida, media)} por {escala === "mes" ? "mês" : "dia"}
+              {escala === "dia" && " (dias sem CT-e contam como zero)"}
+            </span>
           </p>
           <div ref={ref} className={`grafico-area ${carregando ? "recarregando" : ""}`}>
             {largura > 0 && (
@@ -155,7 +176,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
               >
                 {marcasY.map((v) => (
                   <g key={v}>
-                    <line x1={M.esq} x2={larg - M.dir} y1={y(v)} y2={y(v)} className={v === 0 ? "eixo" : "grade"} />
+                    <line x1={M.esq} x2={larg - M.dir} y1={y(v)} y2={y(v)} className="grade" />
                     <text x={M.esq - 8} y={y(v)} dy="0.32em" textAnchor="end" className="marca-y">
                       {formatar(medida, v, true)}
                     </text>
@@ -168,7 +189,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
                     </text>
                   ) : null,
                 )}
-                {foco != null && <rect x={M.esq + banda * foco} y={M.topo} width={banda} height={plotH} className="faixa-foco" />}
+                {emLinha && foco != null && <rect x={M.esq + banda * foco} y={M.topo} width={banda} height={plotH} className="faixa-foco" />}
                 <g key={`marcas-${geracao}`}>
                   {emLinha ? (
                     <>
@@ -177,7 +198,10 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
                     </>
                   ) : (
                     pontos.map((p, i) => (
-                      <path key={p.chave} d={coluna(cx(i) - larguraCol / 2, y(valores[i]), larguraCol, base)} className="serie-coluna" style={atrasoColuna(i, n)} />
+                      <g key={p.chave} className={foco != null && foco !== i ? "apagada" : undefined}>
+                        {i > 0 && pilula(cx(i), y(valores[i - 1]), larguraCol, base, "serie-fantasma", { style: atrasoColuna(i, n) })}
+                        {pilula(cx(i), y(valores[i]), larguraCol, base, "serie-coluna", { style: atrasoColuna(i, n) })}
+                      </g>
                     ))
                   )}
                   {media > 0 && <line x1={M.esq} x2={larg - M.dir} y1={y(media)} y2={y(media)} className="linha-media" />}
@@ -193,8 +217,27 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
             )}
             {g && (
               <div className="dica" style={{ left: dicaX, transform: dicaEsq ? "translateX(-100%)" : "none" }} role="status">
-                <strong>{formatar(medida, g[medida] as number)}</strong>
-                <span>{escala === "mes" ? fmt.mes(g.chave) : fmt.data(g.chave)}</span>
+                <span className="dica-titulo">{escala === "mes" ? fmt.mes(g.chave) : fmt.data(g.chave)}</span>
+                <span className="dica-linha">
+                  <span className="chave chave-serie" aria-hidden="true" />
+                  <span>{nomeMedida}</span>
+                  <strong>{formatar(medida, g[medida] as number)}</strong>
+                </span>
+                {!emLinha && foco! > 0 && (
+                  <span className="dica-linha">
+                    <span className="chave chave-fantasma" aria-hidden="true" />
+                    <span>{nomeAnterior}</span>
+                    <span className="dica-valor">
+                      {formatar(medida, valores[foco! - 1])}
+                      {valores[foco! - 1] > 0 && (
+                        <em className={valores[foco!] >= valores[foco! - 1] ? "sobe" : "desce"}>
+                          {" "}
+                          {variacao.format(valores[foco!] / valores[foco! - 1] - 1)}
+                        </em>
+                      )}
+                    </span>
+                  </span>
+                )}
                 <span className="mudo">
                   {medida !== "faturamento" && `${fmt.moedaCurta(g.faturamento)} · `}
                   {fmt.numero(g.ctes)} CT-e · {fmt.numero(g.viagens)} {g.viagens === 1 ? "viagem" : "viagens"}
