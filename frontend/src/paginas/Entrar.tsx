@@ -2,15 +2,6 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 
 export type FuncaoEntrar = (email: string, senha: string, lembrar: boolean) => Promise<void>;
 
-/**
- * Provisório: ainda não existe autenticação no backend. Espera um pouco e recusa,
- * só para dar para ver os estados de "Entrando…" e de erro. Troque por uma chamada à API.
- */
-const entrarProvisorio: FuncaoEntrar = async () => {
-  await new Promise((r) => setTimeout(r, 1400));
-  throw new Error("E-mail ou senha incorretos. Confira os dois e tente de novo.");
-};
-
 const FORMATO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Erros {
@@ -31,7 +22,7 @@ function FaixasCarregando() {
   );
 }
 
-export default function Entrar({ aoEntrar = entrarProvisorio }: { aoEntrar?: FuncaoEntrar }) {
+export default function Entrar({ aoEntrar }: { aoEntrar: FuncaoEntrar }) {
   const id = useId();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -207,7 +198,7 @@ export default function Entrar({ aoEntrar = entrarProvisorio }: { aoEntrar?: Fun
                 Esqueci a senha
               </button>
               <div id={idAjuda} className="entrada-ajuda" hidden={!ajudaSenha}>
-                Peça ao administrador do Trecho na sua empresa para criar uma senha nova. Ela chega no seu e-mail.
+                Peça ao administrador do Trecho na sua empresa para definir uma senha nova para você.
               </div>
             </div>
           </form>

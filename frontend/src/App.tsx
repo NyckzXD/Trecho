@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { Dimensao, Filtros } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EVENTO_SESSAO_TERMINOU, entrar, quemEstaConectado, sair, type Dimensao, type Filtros, type Usuario } from "./api";
 import { BarraFiltros, useOpcoes } from "./filtros";
 import { lerRota, montarRota, type Pagina, type Rota } from "./rota";
 import Painel from "./paginas/Painel";
@@ -25,7 +25,52 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
   { id: "historico", rotulo: "Histórico", filtra: false },
 ];
 
+/**
+ * Porteiro: confere se há sessão. Sem ela, mostra a tela de entrada; com ela, o sistema.
+ * A rota (hash) é mantida: quem abre um link de uma visão entra e cai nela.
+ */
 export default function App() {
+  const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined); // undefined = ainda conferindo
+  const [erroInicial, setErroInicial] = useState<string | null>(null);
+
+  const conferir = useCallback(() => {
+    setErroInicial(null);
+    quemEstaConectado().then(setUsuario, (e: Error) => setErroInicial(e.message));
+  }, []);
+  useEffect(conferir, [conferir]);
+
+  useEffect(() => {
+    const terminou = () => setUsuario(null);
+    window.addEventListener(EVENTO_SESSAO_TERMINOU, terminou);
+    return () => window.removeEventListener(EVENTO_SESSAO_TERMINOU, terminou);
+  }, []);
+
+  const aoSair = async () => {
+    try {
+      await sair();
+    } finally {
+      setUsuario(null);
+    }
+  };
+
+  if (erroInicial)
+    return (
+      <main className="fora-do-ar" id="conteudo">
+        <img src="/logo.svg" alt="Trecho" width={157} height={28} />
+        <h1>O servidor não respondeu</h1>
+        <p>{erroInicial}</p>
+        <button className="btn primario" onClick={conferir}>
+          Tentar de novo
+        </button>
+      </main>
+    );
+  if (usuario === undefined) return null; // conferência local, leva milissegundos
+  if (usuario === null)
+    return <Entrar aoEntrar={async (email, senha, lembrar) => setUsuario(await entrar(email, senha, lembrar))} />;
+  return <Sistema usuario={usuario} aoSair={aoSair} />;
+}
+
+function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
   // A URL (hash) é a fonte da verdade: cada mudança de página ou filtro vira uma entrada no histórico do navegador.
   const [rota, setRota] = useState<Rota>(() => lerRota());
   const { pagina, filtros, dimensao } = rota;
@@ -70,9 +115,6 @@ export default function App() {
       <BarraFiltros filtros={filtros} setFiltros={setFiltros} opcoes={opcoes} />
     ) : null;
 
-  // Tela de entrada em #/entrar, ainda sem lógica: por enquanto só o design. Depois o login decide quando ela aparece.
-  if (pagina === "entrar") return <Entrar />;
-
   return (
     <div className="app">
       <a
@@ -103,6 +145,14 @@ export default function App() {
             </li>
           ))}
         </ul>
+        <div className="conectado">
+          <span className="conectado-nome" title={usuario.email}>
+            {usuario.nome}
+          </span>
+          <button type="button" className="conectado-sair" onClick={aoSair}>
+            Sair
+          </button>
+        </div>
       </nav>
       <main className="conteudo" id="conteudo" tabIndex={-1}>
         {/* a importação não remonta após importar: os cartões de resultado precisam continuar na tela */}
