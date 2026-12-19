@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .database import get_db
+from .database import abrir_dados, get_contas
 from .models import Sessao, Usuario
 
 COOKIE = "trecho_sessao"
@@ -105,12 +105,27 @@ def usuario_da_sessao(request: Request, db: Session) -> Usuario | None:
     return u if u and u.ativo else None
 
 
-def exigir_login(request: Request, db: Session = Depends(get_db)) -> None:
+def exigir_login(request: Request, contas: Session = Depends(get_contas)) -> None:
     """Dependência global: barra qualquer rota /api sem sessão válida."""
     if not request.url.path.startswith("/api/") or request.url.path in LIVRES:
         return
-    if usuario_da_sessao(request, db) is None:
+    usuario_atual(request, contas)
+
+
+def usuario_atual(request: Request, contas: Session = Depends(get_contas)) -> Usuario:
+    u = usuario_da_sessao(request, contas)
+    if u is None:
         raise HTTPException(401, "Sua sessão terminou. Entre de novo.")
+    return u
+
+
+def get_db(u: Usuario = Depends(usuario_atual)):
+    """Sessão no banco de dados de quem está conectado. Cada usuário só enxerga os próprios documentos."""
+    db = abrir_dados(u.id)
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def _publico(u: Usuario) -> dict:
@@ -129,7 +144,7 @@ class Credenciais(BaseModel):
 
 
 @router.post("/entrar")
-def entrar(dados: Credenciais, request: Request, response: Response, db: Session = Depends(get_db)):
+def entrar(dados: Credenciais, request: Request, response: Response, db: Session = Depends(get_contas)):
     email = normalizar_email(dados.email)
     ip = f"ip:{request.client.host if request.client else '-'}"
     if _bloqueado(f"email:{email}", ip):
@@ -157,7 +172,7 @@ def entrar(dados: Credenciais, request: Request, response: Response, db: Session
 
 
 @router.get("/eu")
-def eu(request: Request, db: Session = Depends(get_db)):
+def eu(request: Request, db: Session = Depends(get_contas)):
     u = usuario_da_sessao(request, db)
     if u is None:
         raise HTTPException(401, "Ninguém conectado.")
@@ -165,7 +180,7 @@ def eu(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/sair")
-def sair(request: Request, response: Response, db: Session = Depends(get_db)):
+def sair(request: Request, response: Response, db: Session = Depends(get_contas)):
     token = request.cookies.get(COOKIE)
     if token:
         db.execute(delete(Sessao).where(Sessao.token_hash == _hash_token(token)))

@@ -201,12 +201,11 @@ def test_placa_do_cte_quando_nao_ha_mdfe(cli):
     assert itens["2"]["placa_xml"] == "PQR6S78" and itens["3"]["origem_veiculo"] is None
 
 
-def test_reimportar_rele_arquivos(cli):
+def test_reimportar_rele_arquivos(cli, dados):
     ch, x = _cte_obs(1, obs="PLACA: ABC1D23")
     _enviar(cli, {"a.xml": x})
-    from app.database import SessionLocal
     from app.models import Cte
-    with SessionLocal() as db:  # simula um registro lido por uma versão antiga do leitor
+    with dados() as db:  # simula um registro lido por uma versão antiga do leitor
         c = db.query(Cte).one()
         c.placa_xml = None
         db.commit()
@@ -302,10 +301,9 @@ def test_download_xml_cte_e_viagem(cli):
     assert cli.get("/api/viagens/M999999/xml.zip").status_code == 404
 
 
-def test_download_xml_romaneio_e_xml_nao_guardado(cli):
+def test_download_xml_romaneio_e_xml_nao_guardado(cli, dados):
     import io
     import zipfile
-    from app.database import SessionLocal
     from app.models import XmlArquivo
     rom = {"Romaneio": "777"}
     ch1, x1 = _cte_obs(1, obs_cont=rom)
@@ -314,7 +312,7 @@ def test_download_xml_romaneio_e_xml_nao_guardado(cli):
     zf = zipfile.ZipFile(io.BytesIO(cli.get("/api/viagens/R777/xml.zip").content))
     assert sorted(zf.namelist()) == sorted([f"{ch1}-cte.xml", f"{ch2}-cte.xml"])
 
-    with SessionLocal() as db:  # simula CT-e importado antes de o XML ser guardado
+    with dados() as db:  # simula CT-e importado antes de o XML ser guardado
         db.query(XmlArquivo).delete()
         db.commit()
     ids = {i["chave"]: i["id"] for i in cli.get("/api/ctes").json()["itens"]}
@@ -327,12 +325,11 @@ def test_download_xml_romaneio_e_xml_nao_guardado(cli):
     assert b"CT-e 2" in zf.read("LEIA-ME.txt")
 
 
-def test_xmls_orfaos_sao_apagados(cli):
-    from app.database import SessionLocal
+def test_xmls_orfaos_sao_apagados(cli, dados):
     from app.models import XmlArquivo
     imp = _enviar(cli, {"1.xml": _cte(1)[1]})
-    with SessionLocal() as db:
+    with dados() as db:
         assert db.query(XmlArquivo).count() == 1
     cli.delete(f"/api/importacoes/{imp['id']}")
-    with SessionLocal() as db:
+    with dados() as db:
         assert db.query(XmlArquivo).count() == 0

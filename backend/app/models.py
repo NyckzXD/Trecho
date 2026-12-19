@@ -4,7 +4,7 @@ from decimal import Decimal
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .database import Base
+from .database import Base, BaseContas
 
 Dinheiro = Numeric(15, 2)
 Peso = Numeric(15, 3)
@@ -140,7 +140,7 @@ class XmlArquivo(Base):
     conteudo: Mapped[bytes] = mapped_column(LargeBinary)
 
 
-class Usuario(Base):
+class Usuario(BaseContas):
     """Quem pode entrar no sistema. Criado pelo administrador com `python -m app.usuarios criar`."""
 
     __tablename__ = "usuarios"
@@ -154,7 +154,7 @@ class Usuario(Base):
     ultimo_acesso: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class Sessao(Base):
+class Sessao(BaseContas):
     """Login aberto. O cookie leva um token aleatório; aqui fica só o SHA-256 dele."""
 
     __tablename__ = "sessoes"

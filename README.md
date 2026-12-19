@@ -22,12 +22,20 @@ terminal, na pasta `backend`:
 .venv\Scripts\python -m app.usuarios criar
 ```
 
-Outros comandos: `senha` (define uma senha nova e encerra as sessões abertas), `desativar`, `ativar` e `listar`.
+Outros comandos: `senha` (define uma senha nova e encerra as sessões abertas), `desativar`, `ativar`, `listar` e
+`herdar` (veja abaixo).
+
+Cada usuário tem o próprio banco de dados: o que um importa, os outros não veem, e "Limpar a base" só apaga a base
+de quem clicou. Com SQLite, cada base é um arquivo em `backend/dados/usuario_<id>.db`; o `analisador.db` fica só
+com os usuários e as sessões. Com PostgreSQL, cada usuário ganha um schema `usuario_<id>` no mesmo banco.
+
+Documentos importados antes dessa separação continuam no `analisador.db` e não aparecem para ninguém até serem
+passados a um usuário com `.venv\Scripts\python -m app.usuarios herdar` (pede o e-mail e confirmação).
 
 - Senhas guardadas com scrypt. A sessão fica num cookie HttpOnly; no banco vai só o hash do token.
 - "Manter conectado neste computador" deixa a sessão valer 30 dias; sem ele, 12 horas, e o cookie some ao fechar o navegador.
 - Depois de 5 senhas erradas em 15 minutos (para o mesmo e-mail ou do mesmo endereço), o login espera 15 minutos.
-- Limpar a base (Histórico) apaga os documentos, não os usuários.
+- Limpar a base (Histórico) apaga os documentos de quem está conectado, não os usuários.
 
 ## Como rodar
 
@@ -132,7 +140,8 @@ backend/app/
   parsers/xml_fiscal.py  leitura de CT-e, MDF-e e eventos
   vinculo.py             situação de cada CT-e e ligação CT-e → viagem (placa, motorista)
   analise.py             totais, agrupamentos e filtros
-  autenticacao.py        login, sessões e a proteção das rotas
+  database.py            banco central (contas) e o banco de cada usuário
+  autenticacao.py        login, sessões, a proteção das rotas e o banco de quem está conectado
   usuarios.py            cadastro de usuários pelo terminal
   exportacao.py          relatório Excel
   exemplos.py            dois meses de XMLs fictícios com cancelamentos, substituição e troca de motorista
