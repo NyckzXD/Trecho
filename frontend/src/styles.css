@@ -439,3 +439,111 @@ html { scroll-behavior: smooth; }
 .btn-mostrar:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
 .btn-mostrar svg { transition: transform 0.25s ease; }
 .btn-mostrar[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* ---------- tela de entrada (#/entrar) ---------- */
+/* Formulário à esquerda, em branco; à direita a Dutra em tons de asfalto, para o laranja da marca ser a única cor. */
+.entrada { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(480px, 5fr) 7fr; background: var(--superficie); }
+.entrada-painel { display: flex; flex-direction: column; padding: 40px clamp(40px, 5vw, 80px) 36px; min-width: 0; }
+.entrada-topo, .entrada-corpo, .entrada-rodape { width: 100%; max-width: 420px; }
+.entrada-logo { display: block; height: 28px; width: auto; }
+.entrada-corpo { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 48px 0; }
+.entrada h1 { font-size: 56px; font-weight: 720; letter-spacing: -0.045em; line-height: 1; }
+.entrada-sub { font-size: 17px; line-height: 1.5; margin: 16px 0 0; max-width: 32ch; color: var(--texto); }
+
+.entrada-form { margin-top: 44px; display: grid; gap: 22px; }
+.entrada-campo { display: grid; gap: 8px; }
+.entrada-campo label { font-size: 14px; font-weight: 600; }
+.entrada-campo input {
+  width: 100%; height: 50px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--texto);
+  background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.entrada-campo input:hover { border-color: #9aa3b0; }
+/* foco: a borda engrossa em Asfalto (2px no total), sem anel solto em volta */
+.entrada-campo input:focus-visible { outline: 1px solid var(--primaria); outline-offset: -2px; border-color: var(--primaria); }
+.entrada-campo input[aria-invalid="true"] { border-color: var(--alta); }
+.entrada-campo input[aria-invalid="true"]:focus-visible { outline-color: var(--alta); }
+.entrada-senha { position: relative; }
+.entrada-senha input { padding-right: 96px; }
+.entrada-ver {
+  position: absolute; top: 7px; right: 7px; height: 36px; padding: 0 12px; border: 0; border-radius: 4px;
+  background: none; font-size: 14px; font-weight: 600; color: var(--primaria); cursor: pointer; transition: background 0.15s;
+}
+.entrada-ver:hover { background: var(--primaria-suave); }
+.entrada-ver:active { transform: translateY(1px); }
+.entrada-link {
+  background: none; border: 0; padding: 2px 0; font-size: 14px; font-weight: 550; color: var(--destaque-texto); cursor: pointer;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; transition: color 0.15s;
+}
+.entrada-link:hover { color: #9a3412; text-decoration-thickness: 2px; }
+.entrada-erro, .entrada-aviso { margin: 0; font-size: 14px; font-weight: 550; }
+.entrada-erro { color: var(--alta); }
+.entrada-aviso { color: var(--media); }
+.entrada-esqueci { display: grid; justify-items: start; gap: 10px; margin-top: -4px; }
+.entrada-ajuda { justify-self: stretch; background: var(--areia); border-radius: 6px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.entrada-alerta { text-wrap: pretty; margin: 0; background: var(--alta-bg); color: var(--alta); border-radius: 6px; padding: 12px 14px; font-size: 15px; font-weight: 550; line-height: 1.45; }
+.entrada-check { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; width: fit-content; }
+.entrada-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--primaria); cursor: pointer; }
+
+/* o único laranja grande da tela: Asfalto sobre laranja dá 5,2:1 (branco sobre laranja não passa em texto de 16px) */
+.entrada-botao {
+  margin-top: 6px; height: 54px; width: 100%; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--destaque); color: var(--primaria); font-size: 16px; font-weight: 680;
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  transition: background 0.15s, transform 0.1s;
+}
+.entrada-botao:hover { background: #ff7440; }
+.entrada-botao:active { transform: translateY(1px); }
+.entrada-botao:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; }
+.entrada-botao[aria-disabled="true"] { cursor: progress; }
+.faixas { fill: currentColor; flex: none; }
+.faixas path, .faixas rect { animation: faixa-acender 0.9s ease-in-out infinite; }
+.faixas rect:nth-of-type(1) { animation-delay: 0.15s; }
+.faixas rect:nth-of-type(2) { animation-delay: 0.3s; }
+@keyframes faixa-acender { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+.entrada-rodape { margin: 0; font-size: 14px; color: var(--mudo); }
+
+.entrada-foto { position: relative; margin: 0; min-height: 100%; overflow: hidden; background: var(--primaria); }
+.entrada-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; display: block; }
+/* véu neutro só sob a legenda */
+.entrada-foto::after { content: ""; position: absolute; inset: auto 0 0 0; height: 160px; background: linear-gradient(to top, rgba(8, 13, 25, 0.7), rgba(8, 13, 25, 0)); pointer-events: none; }
+.entrada-foto figcaption { position: absolute; z-index: 1; left: 40px; right: 40px; bottom: 32px; color: rgba(255, 255, 255, 0.88); font-size: 13px; line-height: 1.45; }
+.entrada-foto figcaption a { color: inherit; text-underline-offset: 2px; }
+.entrada-foto :focus-visible { outline-color: #fff; }
+
+/* entrada em cascata: logo, título, frase e campos sobem um depois do outro; a foto assenta devagar */
+@keyframes entrada-subir { from { opacity: 0; transform: translateY(20px); } }
+@keyframes entrada-assentar { from { transform: scale(1.07); } }
+@keyframes entrada-surgir { from { opacity: 0; transform: translateY(-6px); } }
+.entrada-topo, .entrada h1, .entrada-sub, .entrada-campo, .entrada-check, .entrada-botao, .entrada-rodape { animation: entrada-subir 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.entrada h1 { animation-delay: 70ms; }
+.entrada-sub { animation-delay: 140ms; }
+.entrada-campo:nth-of-type(1) { animation-delay: 220ms; }
+.entrada-campo:nth-of-type(2) { animation-delay: 290ms; }
+.entrada-check { animation-delay: 360ms; }
+.entrada-botao { animation: entrada-subir 0.7s cubic-bezier(0.16, 1, 0.3, 1) 430ms backwards; }
+.entrada-esqueci { animation: entrada-subir 0.7s cubic-bezier(0.16, 1, 0.3, 1) 480ms backwards; }
+.entrada-rodape { animation-delay: 540ms; }
+.entrada-foto img { animation: entrada-assentar 2.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.entrada-alerta, .entrada-erro, .entrada-aviso, .entrada-ajuda:not([hidden]) { animation: entrada-surgir 0.22s ease-out; }
+
+@media (max-width: 900px) {
+  .entrada { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .entrada-foto { order: -1; height: clamp(170px, 28vh, 300px); min-height: 0; }
+  /* a legenda acompanha a coluna do formulário */
+  .entrada-foto figcaption { left: max(20px, calc((100% - 440px) / 2)); right: 20px; bottom: 12px; font-size: 12px; }
+  .entrada-foto::after { height: 96px; }
+  .entrada-painel { align-items: center; padding: 28px 20px 32px; }
+  .entrada-topo, .entrada-corpo, .entrada-rodape { max-width: 440px; }
+  .entrada-corpo { flex: none; padding: 36px 0 44px; }
+  .entrada h1 { font-size: 40px; }
+  .entrada-form { margin-top: 32px; }
+}
+@media (min-width: 600px) and (max-width: 900px) {
+  .entrada-foto { height: clamp(240px, 34vh, 380px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* sem piscar: as três faixas ficam acesas paradas */
+  .faixas path, .faixas rect { animation: none !important; }
+}
