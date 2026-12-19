@@ -20,7 +20,9 @@
   --ok: #157f3b;
   --raio: 8px;
   --sombra: none; /* superfícies em repouso se separam pelo tom, não por sombra */
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Inter: algarismos de largura fixa, pesos intermediários reais (520, 550, 620...) e boa leitura em 11–13px */
+  font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-optical-sizing: auto;
   font-size: 15px;
   line-height: 1.5;
   color: var(--texto);
@@ -94,13 +96,16 @@ button { font: inherit; color: inherit; }
 .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 1.25rem; box-shadow: var(--sombra); }
 .cartao h2 { margin-bottom: 1rem; }
 .grade-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
+/* o faturamento ganha mais largura: é o número mais longo e o mais importante */
+.kpis { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
 .kpi {
   background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
   padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.1rem; text-align: left; box-shadow: var(--sombra);
 }
 .kpi strong { font-size: 1.6rem; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.15; margin: 0.15rem 0; }
-.kpi-destaque strong { font-size: 1.9rem; }
+/* o valor encolhe com o cartão em vez de vazar: "R$ 1.234.567,89" cabe mesmo em telas médias */
+.kpi-destaque { container-type: inline-size; }
+.kpi-destaque strong { font-size: clamp(1.3rem, 12cqi, 1.9rem); white-space: nowrap; }
 .kpi-rotulo { color: var(--mudo); font-size: 0.82rem; font-weight: 550; }
 .kpi-det { color: var(--mudo); font-size: 0.78rem; }
 .kpi-clicavel { cursor: pointer; border-top-width: 3px; transition: border-color 0.15s; }
@@ -147,7 +152,7 @@ select, input[type="search"] {
 
 /* tabelas */
 .tabela-envolve { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); overflow-x: auto; overflow-y: hidden; box-shadow: var(--sombra); }
-.tabela { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.tabela { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .tabela th { text-align: left; font-weight: 600; color: var(--mudo); font-size: 0.8rem; padding: 0.65rem 0.8rem; border-bottom: 1px solid var(--borda); background: #fafbfc; white-space: nowrap; }
 .tabela td { padding: 0.6rem 0.8rem; border-bottom: 1px solid #eef0f3; vertical-align: top; overflow-wrap: anywhere; }
 .tabela tbody tr:last-child td { border-bottom: 0; }
@@ -215,7 +220,8 @@ body:has(.gaveta[open]) { overflow: hidden; }
 .lista-inc p { margin: 0.3rem 0 0; font-size: 0.9rem; }
 .registro-original { border: 1px solid var(--borda); border-radius: 6px; padding: 0.65rem 0.8rem; margin-bottom: 0.5rem; }
 
-@media (max-width: 1100px) {
+/* abaixo disso, 5 KPIs lado a lado ficam estreitos demais para "R$ 1.234.567,89" */
+@media (max-width: 1240px) {
   .kpis { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 860px) {
@@ -283,7 +289,7 @@ th.num .ordenar { text-align: right; }
 .destaque-valor strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .rodape { margin-top: 1.5rem; max-width: 900px; }
 .grade-2 > .cartao { min-width: 0; }
-.tag-origem { font-family: system-ui, sans-serif; font-size: 0.8rem; font-weight: 650; margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 3px; background: #eef0f3; color: var(--mudo); vertical-align: 1px; }
+.tag-origem { font-family: inherit; font-size: 0.8rem; font-weight: 650; margin-left: 0.35rem; padding: 0 0.3rem; border-radius: 3px; background: #eef0f3; color: var(--mudo); vertical-align: 1px; }
 
 /* gráfico de evolução */
 .grafico { margin-bottom: 1rem; --serie: var(--destaque); --serie-fantasma: #ffdccb; --serie-area: rgba(255, 90, 31, 0.12); --grade: #f0f1f4; --eixo: #c2c7cf; }
