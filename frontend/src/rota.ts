@@ -4,7 +4,7 @@ import type { Dimensao, Filtros } from "./api";
  * Estado navegável guardado no hash da URL, ex.: #/resumos?d=motorista&placa=ABC1D23&inicio=2026-11-01
  * Assim F5 mantém a página e os filtros, o botão Voltar desfaz o último filtro e dá para mandar o link de uma visão.
  */
-export const PAGINAS = ["painel", "resumos", "viagens", "ctes", "importar", "historico"] as const;
+export const PAGINAS = ["painel", "resumos", "viagens", "ctes", "importar", "historico", "entrar"] as const;
 export type Pagina = (typeof PAGINAS)[number];
 
 export interface Rota {

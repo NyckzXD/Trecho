@@ -8,6 +8,7 @@ import Viagens from "./paginas/Viagens";
 import Ctes from "./paginas/Ctes";
 import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
+import Entrar from "./paginas/Entrar";
 
 export type { Pagina };
 export type Navegar = (
@@ -68,6 +69,9 @@ export default function App() {
     filtra && temDados ? (
       <BarraFiltros filtros={filtros} setFiltros={setFiltros} opcoes={opcoes} />
     ) : null;
+
+  // Tela de entrada em #/entrar, ainda sem lógica: por enquanto só o design. Depois o login decide quando ela aparece.
+  if (pagina === "entrar") return <Entrar />;
 
   return (
     <div className="app">
