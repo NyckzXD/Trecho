@@ -18,9 +18,9 @@ from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
 from . import analise
-from .autenticacao import exigir_login, router as rotas_autenticacao
+from .autenticacao import exigir_login, get_db, router as rotas_autenticacao
 from .analise import DIMENSOES, Filtros
-from .database import get_db, migrar
+from .database import migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
 from .models import Cte, Evento, Importacao, Mdfe, XmlArquivo
