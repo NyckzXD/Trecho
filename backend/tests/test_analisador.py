@@ -13,8 +13,10 @@ D = datetime(2026, 11, 3, 8, 0)
 
 
 @pytest.fixture
-def cli():
+def cli(usuario_teste):
     c = TestClient(app)
+    r = c.post("/api/auth/entrar", json={"email": usuario_teste[0], "senha": usuario_teste[1]})
+    assert r.status_code == 200, r.text
     c.delete("/api/dados")
     return c
 

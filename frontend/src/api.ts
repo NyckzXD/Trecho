@@ -163,6 +163,14 @@ export interface Pagina<T> {
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
+export const EVENTO_SESSAO_TERMINOU = "trecho:sessao-terminou";
+
+export interface Usuario {
+  id: number;
+  nome: string;
+  email: string;
+}
+
 async function buscar(url: string, init?: RequestInit): Promise<Response> {
   let r: Response;
   try {
@@ -170,6 +178,8 @@ async function buscar(url: string, init?: RequestInit): Promise<Response> {
   } catch {
     throw new Error("Não foi possível falar com o servidor. Verifique se o backend está rodando e tente de novo.");
   }
+  // sessão vencida ou encerrada em outra aba: o App volta para a tela de entrada
+  if (r.status === 401 && !url.startsWith("/api/auth/")) window.dispatchEvent(new Event(EVENTO_SESSAO_TERMINOU));
   if (!r.ok) {
     let msg = `Erro ${r.status}`;
     try {
@@ -281,3 +291,29 @@ export const FONTE_CTE: Record<string, string> = {
   obscont: "campo de observação do CT-e",
   xobs: "texto de observação do CT-e",
 };
+
+// ---------- entrada ----------
+
+const JSON_POST = (corpo: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(corpo),
+});
+
+export const entrar = (email: string, senha: string, lembrar: boolean) =>
+  req<Usuario>("/api/auth/entrar", JSON_POST({ email, senha, lembrar }));
+
+/** Quem está conectado, ou null se ninguém. Outros erros (servidor fora do ar) sobem. */
+export async function quemEstaConectado(): Promise<Usuario | null> {
+  let r: Response;
+  try {
+    r = await fetch("/api/auth/eu");
+  } catch {
+    throw new Error("Não foi possível falar com o servidor. Verifique se o backend está rodando e tente de novo.");
+  }
+  if (r.status === 401) return null;
+  if (!r.ok) throw new Error(`Erro ${r.status}`);
+  return r.json() as Promise<Usuario>;
+}
+
+export const sair = () => req<{ ok: boolean }>("/api/auth/sair", { method: "POST" });

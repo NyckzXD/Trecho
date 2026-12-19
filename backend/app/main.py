@@ -18,6 +18,7 @@ from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
 from . import analise
+from .autenticacao import exigir_login, router as rotas_autenticacao
 from .analise import DIMENSOES, Filtros
 from .database import get_db, migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
@@ -32,7 +33,15 @@ MAX_XML = 5 * 1024 * 1024
 
 migrar()
 
-app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0")
+# exigir_login vale para todas as rotas /api, menos as de login (veja autenticacao.LIVRES)
+app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0", dependencies=[Depends(exigir_login)])
+app.include_router(rotas_autenticacao)
+
+
+@app.get("/api/saude")
+def saude():
+    """Livre de login: o iniciar.bat usa para saber se o servidor já está de pé."""
+    return {"ok": True}
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 

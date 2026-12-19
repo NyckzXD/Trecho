@@ -138,3 +138,28 @@ class XmlArquivo(Base):
 
     hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     conteudo: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Usuario(Base):
+    """Quem pode entrar no sistema. Criado pelo administrador com `python -m app.usuarios criar`."""
+
+    __tablename__ = "usuarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(255), unique=True)  # sempre em minúsculas
+    senha_hash: Mapped[str] = mapped_column(String(255))
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    ultimo_acesso: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Sessao(Base):
+    """Login aberto. O cookie leva um token aleatório; aqui fica só o SHA-256 dele."""
+
+    __tablename__ = "sessoes"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expira_em: Mapped[datetime] = mapped_column(DateTime, index=True)

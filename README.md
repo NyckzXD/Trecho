@@ -11,6 +11,23 @@ Dê dois cliques em **`iniciar.bat`**. Na primeira vez ele instala o que falta (
 internet, do Python 3.11+ e do Node.js) e depois abre o sistema no navegador em http://127.0.0.1:8765.
 Deixe a janela preta aberta enquanto usa; fechá-la encerra o sistema. Se o sistema já estiver aberto, o .bat só
 abre o navegador. Quando o código das telas muda, ele recompila sozinho.
+Se ainda não houver nenhum usuário, ele pede nome, e-mail e senha do primeiro antes de abrir.
+
+## Usuários e login
+
+O sistema só abre depois do login (e-mail e senha). Não há tela de cadastro: quem administra cria as pessoas pelo
+terminal, na pasta `backend`:
+
+```powershell
+.venv\Scripts\python -m app.usuarios criar
+```
+
+Outros comandos: `senha` (define uma senha nova e encerra as sessões abertas), `desativar`, `ativar` e `listar`.
+
+- Senhas guardadas com scrypt. A sessão fica num cookie HttpOnly; no banco vai só o hash do token.
+- "Manter conectado neste computador" deixa a sessão valer 30 dias; sem ele, 12 horas, e o cookie some ao fechar o navegador.
+- Depois de 5 senhas erradas em 15 minutos (para o mesmo e-mail ou do mesmo endereço), o login espera 15 minutos.
+- Limpar a base (Histórico) apaga os documentos, não os usuários.
 
 ## Como rodar
 
@@ -34,7 +51,7 @@ cd backend; .venv\Scripts\python -m uvicorn app.main:app --port 8000
 cd frontend; npm run dev
 ```
 
-Abra http://localhost:5173 e clique em **Carregar dados de exemplo**, ou importe `exemplos\xmls_cte_mdfe.zip`
+Crie um usuário (veja acima), abra http://localhost:5173, entre e clique em **Carregar dados de exemplo**, ou importe `exemplos\xmls_cte_mdfe.zip`
 (gerado por `backend\scripts\gerar_exemplos.py`).
 
 Sem `DATABASE_URL`, o backend usa `backend/analisador.db` (SQLite). Para PostgreSQL: `docker compose up -d` e
@@ -90,6 +107,10 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 
 | Método | Rota                                |                                                                                                                           |
 | ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/auth/entrar`                  | `{email, senha, lembrar}`: abre a sessão (cookie)                                                                          |
+| GET    | `/api/auth/eu`                      | quem está conectado (401 se ninguém)                                                                                      |
+| POST   | `/api/auth/sair`                    | encerra a sessão                                                                                                          |
+| GET    | `/api/saude`                        | responde `{ok: true}` sem login (usado pelo `iniciar.bat`)                                                                |
 | POST   | `/api/importacoes`                  | envia XMLs/zip (campo `arquivos`)                                                                                         |
 | GET    | `/api/resumo`                       | totais                                                                                                                    |
 | GET    | `/api/agrupado/{dimensao}`          | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem`                    |
@@ -101,7 +122,7 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
-Todas as consultas aceitam `inicio`, `fim` (AAAA-MM-DD), `placa`, `motorista` (CPF), `tomador` (CNPJ), `rota`,
+Fora `/api/auth/*` e `/api/saude`, todas as rotas exigem login e respondem 401 sem sessão. Todas as consultas aceitam `inicio`, `fim` (AAAA-MM-DD), `placa`, `motorista` (CPF), `tomador` (CNPJ), `rota`,
 `uf_origem`, `uf_destino`, `emitente`. Use `placa=-` para "sem placa".
 
 ## Estrutura
@@ -111,11 +132,13 @@ backend/app/
   parsers/xml_fiscal.py  leitura de CT-e, MDF-e e eventos
   vinculo.py             situação de cada CT-e e ligação CT-e → viagem (placa, motorista)
   analise.py             totais, agrupamentos e filtros
+  autenticacao.py        login, sessões e a proteção das rotas
+  usuarios.py            cadastro de usuários pelo terminal
   exportacao.py          relatório Excel
   exemplos.py            dois meses de XMLs fictícios com cancelamentos, substituição e troca de motorista
 frontend/src/
   filtros.tsx            barra de filtros
-  paginas/               Visão geral, Resumos, Viagens, CT-e, Importar, Histórico
+  paginas/               Entrar, Visão geral, Resumos, Viagens, CT-e, Importar, Histórico
 ```
 
 ## Próximo passo

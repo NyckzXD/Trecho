@@ -22,7 +22,7 @@ echo    %MUDO%faturamento da frota a partir de CT-e e MDF-e%FIM%
 echo.
 
 rem Já está aberto? Só abre o navegador.
-curl.exe -s -o nul "%URL%/api/opcoes" && (
+curl.exe -s -f -o nul "%URL%/api/saude" && (
     echo  O sistema já está rodando. Abrindo o navegador...
     start "" "%URL%"
     "%SystemRoot%\System32\timeout.exe" /t 3 >nul
@@ -65,17 +65,34 @@ if errorlevel 1 (
     call npm --prefix frontend run build --silent || goto :erro_instalar
 )
 
+rem ---------- Primeiro acesso: sem nenhum usuário, ninguém entra. Cria o primeiro aqui. ----------
+set "PYTHONPATH=%~dp0backend"
+"%PY%" -m app.usuarios existe || (
+    echo.
+    echo  %LARANJA%Primeiro acesso.%FIM% Crie o usuário que vai entrar no Trecho.
+    echo  %MUDO%Para cadastrar mais pessoas depois, na pasta backend: .venv\Scripts\python -m app.usuarios criar%FIM%
+    echo.
+    "%PY%" -m app.usuarios criar || goto :erro_usuario
+    echo.
+)
+
 rem ---------- Inicia ----------
 echo  %LARANJA%[3/3]%FIM% Iniciando em %FORTE%%URL%%FIM%
 echo.
 echo  %MUDO%Deixe esta janela aberta enquanto usa o sistema. Para encerrar, feche a janela ou aperte Ctrl+C.%FIM%
 echo.
-start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 60;$i++){try{Invoke-WebRequest -UseBasicParsing '%URL%/api/opcoes' -TimeoutSec 1 | Out-Null; Start-Process '%URL%'; break}catch{Start-Sleep -Milliseconds 500}}"
+start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 60;$i++){try{Invoke-WebRequest -UseBasicParsing '%URL%/api/saude' -TimeoutSec 1 | Out-Null; Start-Process '%URL%'; break}catch{Start-Sleep -Milliseconds 500}}"
 "%PY%" -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port %PORTA% --log-level warning
 echo.
 echo  O sistema foi encerrado.
 pause
 exit /b 0
+
+:erro_usuario
+echo.
+echo  %ERRO%ERRO%FIM%: o usuário não foi criado. Rode este arquivo de novo para tentar outra vez.
+pause
+exit /b 1
 
 :erro_instalar
 echo.
