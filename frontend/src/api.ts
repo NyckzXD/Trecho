@@ -28,6 +28,7 @@ export interface Resumo {
   periodo: { inicio: string | null; fim: string | null };
   sem_viagem: { ctes: number; faturamento: number };
   sem_mdfe: { ctes: number; faturamento: number };
+  atribuido_manual: { ctes: number; faturamento: number };
   por_romaneio: { ctes: number; faturamento: number; viagens: number };
   sem_placa: { ctes: number; faturamento: number };
   placa_pelo_cte: { ctes: number; faturamento: number };
@@ -72,6 +73,8 @@ export interface Viagem {
   emissao: string | null;
   inicio_viagem: string | null;
   placa: string | null;
+  placa_xml: string | null;
+  atribuicao_manual: boolean; // placa e/ou motorista escolhidos à mão (tela da viagem)
   reboques: string[];
   motorista_nome: string | null;
   motorista_cpf: string | null;
@@ -118,7 +121,7 @@ export interface Cte {
   motorista_nome: string | null;
   mdfe_id: number | null;
   situacao: string;
-  origem_veiculo: "mdfe" | "cte" | null;
+  origem_veiculo: "manual" | "mdfe" | "cte" | null;
   placa_xml: string | null;
   motorista_nome_xml: string | null;
   fonte_veiculo_xml: "rodo" | "obscont" | "xobs" | null;
@@ -130,7 +133,38 @@ export interface Cte {
 export interface ViagemDetalhe extends Viagem {
   lista_ctes: Cte[];
   ctes_nao_importados: string[];
+  atribuicao: Atribuicao | null;
+  /** O que os XMLs informam, sem a atribuição manual. */
+  xml: { placa: string | null; motorista_nome: string | null; motorista_cpf: string | null };
 }
+
+export interface Motorista {
+  id: number;
+  nome: string;
+  cpf: string | null;
+  ativo: boolean;
+  viagens: number; // viagens com este motorista atribuído à mão
+}
+
+export interface Veiculo {
+  id: number;
+  placa: string;
+  tipo: "tracao" | "reboque";
+  descricao: string | null;
+  ativo: boolean;
+  viagens: number;
+}
+
+export interface Atribuicao {
+  veiculo: Veiculo | null;
+  motorista: Motorista | null;
+  observacao: string | null;
+  atualizado_em: string | null;
+}
+
+export type MotoristaEntrada = { nome: string; cpf: string | null; ativo: boolean };
+export type VeiculoEntrada = { placa: string; tipo: Veiculo["tipo"]; descricao: string | null; ativo: boolean };
+export type AtribuicaoEntrada = { veiculo_id: number | null; motorista_id: number | null; observacao: string | null };
 
 export interface Importacao {
   id: number;
@@ -218,6 +252,12 @@ export function qs(params: Params): string {
   return s ? `?${s}` : "";
 }
 
+const corpoJson = (method: string, corpo: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(corpo),
+});
+
 export const api = {
   opcoes: () => req<Opcoes>("/api/opcoes"),
   resumo: (f: Filtros) => req<Resumo>(`/api/resumo${qs({ ...f })}`),
@@ -235,6 +275,17 @@ export const api = {
   },
   exemplos: () => req<Importacao>("/api/exemplos", { method: "POST" }),
   limpar: () => req("/api/dados", { method: "DELETE" }),
+  motoristas: () => req<Motorista[]>("/api/motoristas"),
+  criarMotorista: (m: MotoristaEntrada) => req<Motorista>("/api/motoristas", corpoJson("POST", m)),
+  editarMotorista: (id: number, m: MotoristaEntrada) => req<Motorista>(`/api/motoristas/${id}`, corpoJson("PUT", m)),
+  excluirMotorista: (id: number) => req(`/api/motoristas/${id}`, { method: "DELETE" }),
+  veiculos: () => req<Veiculo[]>("/api/veiculos"),
+  criarVeiculo: (v: VeiculoEntrada) => req<Veiculo>("/api/veiculos", corpoJson("POST", v)),
+  editarVeiculo: (id: number, v: VeiculoEntrada) => req<Veiculo>(`/api/veiculos/${id}`, corpoJson("PUT", v)),
+  excluirVeiculo: (id: number) => req(`/api/veiculos/${id}`, { method: "DELETE" }),
+  trazerDosDocumentos: () => req<{ motoristas: number; veiculos: number }>("/api/cadastros/trazer-dos-documentos", { method: "POST" }),
+  atribuir: (ref: string, a: AtribuicaoEntrada) => req<Atribuicao>(`/api/viagens/${encodeURIComponent(ref)}/atribuicao`, corpoJson("PUT", a)),
+  removerAtribuicao: (ref: string) => req(`/api/viagens/${encodeURIComponent(ref)}/atribuicao`, { method: "DELETE" }),
   urlExcel: (f: Filtros) => `/api/relatorios/faturamento.xlsx${qs({ ...f })}`,
   urlXmlCte: (id: number) => `/api/ctes/${id}/xml`,
   urlXmlViagem: (ref: string) => `/api/viagens/${encodeURIComponent(ref)}/xml.zip`,
@@ -285,6 +336,8 @@ export const DIMENSAO: Record<Dimensao, string> = {
   mes: "Mês",
   viagem: "Viagem (MDF-e / romaneio)",
 };
+
+export const TIPO_VEICULO: Record<Veiculo["tipo"], string> = { tracao: "Tração (cavalo/caminhão)", reboque: "Reboque/semirreboque" };
 
 export const FONTE_CTE: Record<string, string> = {
   rodo: "campos de veículo/motorista do CT-e (leiaute 3.00)",

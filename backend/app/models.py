@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base, BaseContas
@@ -60,6 +60,8 @@ class Mdfe(Base):
     encerrado: Mapped[bool] = mapped_column(Boolean, default=False)
     motorista_nome: Mapped[str | None] = mapped_column(String(255))
     motorista_cpf: Mapped[str | None] = mapped_column(String(11))
+    placa_viagem: Mapped[str | None] = mapped_column(String(10), index=True)  # a que vale: a atribuída ou a do XML
+    origem_manual: Mapped[bool] = mapped_column(Boolean, default=False)  # placa/motorista atribuídos à mão
 
 
 class Cte(Base):
@@ -112,7 +114,7 @@ class Cte(Base):
     placa: Mapped[str | None] = mapped_column(String(10), index=True)
     motorista_nome: Mapped[str | None] = mapped_column(String(255))
     motorista_chave: Mapped[str | None] = mapped_column(String(255), index=True)  # CPF, ou nome se não houver CPF
-    origem_veiculo: Mapped[str | None] = mapped_column(String(10), index=True)  # mdfe | cte | None
+    origem_veiculo: Mapped[str | None] = mapped_column(String(10), index=True)  # manual | mdfe | cte | None
     viagem_chave: Mapped[str | None] = mapped_column(String(64), index=True)  # "M<id do MDF-e>" ou "R<romaneio>"
 
 
@@ -138,6 +140,51 @@ class XmlArquivo(Base):
 
     hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     conteudo: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Motorista(Base):
+    """Motorista cadastrado à mão, para ser atribuído a viagens. CPF opcional, mas único quando informado."""
+
+    __tablename__ = "motoristas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(255))
+    cpf: Mapped[str | None] = mapped_column(String(11), unique=True)
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Veiculo(Base):
+    """Placa cadastrada à mão (tração ou reboque), para ser atribuída a viagens."""
+
+    __tablename__ = "veiculos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    placa: Mapped[str] = mapped_column(String(10), unique=True)  # só letras e números, maiúsculas
+    tipo: Mapped[str] = mapped_column(String(10), default="tracao")  # tracao | reboque
+    descricao: Mapped[str | None] = mapped_column(String(120))
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Atribuicao(Base):
+    """Placa e/ou motorista escolhidos à mão para uma viagem. Vale mais que o MDF-e e que o CT-e.
+
+    A viagem é identificada pela chave de acesso do MDF-e (tipo "mdfe") ou pelo número do romaneio (tipo "romaneio"),
+    e não pelo id, para a atribuição sobreviver a excluir e importar de novo os mesmos XMLs.
+    """
+
+    __tablename__ = "atribuicoes"
+    __table_args__ = (UniqueConstraint("tipo", "referencia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio
+    referencia: Mapped[str] = mapped_column(String(60))
+    veiculo_id: Mapped[int | None] = mapped_column(ForeignKey("veiculos.id", ondelete="RESTRICT"), index=True)
+    motorista_id: Mapped[int | None] = mapped_column(ForeignKey("motoristas.id", ondelete="RESTRICT"), index=True)
+    observacao: Mapped[str | None] = mapped_column(String(255))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
 class Usuario(BaseContas):

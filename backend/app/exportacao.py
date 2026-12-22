@@ -78,6 +78,7 @@ def relatorio(db: Session, f: Filtros) -> bytes:
         ("  ...agrupados em viagens pelo romaneio", r["por_romaneio"]["faturamento"], MOEDA),
         ("Faturamento sem viagem (sem MDF-e nem romaneio)", r["sem_viagem"]["faturamento"], MOEDA),
         ("  ...com placa/motorista lidos do próprio CT-e", r["placa_pelo_cte"]["faturamento"], MOEDA),
+        ("Faturamento com placa/motorista atribuídos à mão", r["atribuido_manual"]["faturamento"], MOEDA),
         ("Faturamento sem placa identificada", r["sem_placa"]["faturamento"], MOEDA),
     ]
     for rotulo, valor, fmt in itens:
@@ -117,7 +118,7 @@ def relatorio(db: Session, f: Filtros) -> bytes:
                      ("Valor", 14), ("ICMS", 12), ("Peso", 13), ("Produto", 22)])
     for c in db.scalars(analise.ctes(db, f)):
         aba.append([c.numero, c.emissao, c.chave, c.tomador_nome, c.remetente_nome, c.destinatario_nome, c.rota,
-                    c.placa, c.motorista_nome, {"mdfe": "MDF-e", "cte": "CT-e"}.get(c.origem_veiculo or "", ""),
+                    c.placa, c.motorista_nome, {"mdfe": "MDF-e", "cte": "CT-e", "manual": "Manual"}.get(c.origem_veiculo or "", ""),
                     float(c.valor_prestacao or 0), float(c.valor_icms or 0),
                     float(c.peso_kg) if c.peso_kg is not None else None, c.produto])
     _formatar(aba, {2: "DD/MM/YYYY HH:MM", 11: MOEDA, 12: MOEDA, 13: KG})

@@ -48,10 +48,11 @@ function DetalheCte({ c, onFechar }: { c: Cte | null; onFechar: () => void }) {
             <dd>{c.motorista_nome ?? <span className="txt-alerta">não identificado</span>}</dd>
             <dt>Origem</dt>
             <dd>
+              {c.origem_veiculo === "manual" && "Atribuída à mão na viagem"}
               {c.origem_veiculo === "mdfe" && "MDF-e da viagem"}
               {c.origem_veiculo === "cte" && `Sem MDF-e importado; lido do ${FONTE_CTE[c.fonte_veiculo_xml ?? ""] ?? "CT-e"}`}
               {!c.origem_veiculo && <span className="mudo">sem MDF-e e sem placa no CT-e</span>}
-              {c.origem_veiculo === "mdfe" && c.placa_xml && c.placa_xml !== c.placa && (
+              {(c.origem_veiculo === "mdfe" || c.origem_veiculo === "manual") && c.placa_xml && c.placa_xml !== c.placa && (
                 <div className="txt-alerta pequeno">O CT-e informa outra placa: {c.placa_xml}</div>
               )}
             </dd>
@@ -146,6 +147,11 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
                   <td>{c.rota}</td>
                   <td className="mono nowrap">
                     {c.placa ?? <span className="mudo">—</span>}
+                    {c.origem_veiculo === "manual" && (
+                      <span className="tag-origem" title="Placa ou motorista atribuídos à mão na viagem">
+                        manual
+                      </span>
+                    )}
                     {c.origem_veiculo === "cte" && (
                       <span className="tag-origem" title="Placa lida do próprio CT-e (sem MDF-e importado)">
                         CT-e

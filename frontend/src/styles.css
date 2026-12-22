@@ -565,3 +565,32 @@ html { scroll-behavior: smooth; }
 .fora-do-ar { max-width: 460px; margin: 18vh auto 0; padding: 0 20px; display: grid; gap: 0.75rem; justify-items: start; }
 .fora-do-ar img { height: 28px; width: auto; margin-bottom: 1.5rem; }
 .fora-do-ar h1 { font-size: 2rem; letter-spacing: -0.03em; }
+
+/* cadastros de motoristas e placas, e atribuição manual na viagem */
+input[type="text"] {
+  font: inherit; font-size: 0.9rem; border: 1px solid var(--borda-forte); border-radius: 6px;
+  padding: 0.38rem 0.6rem; background: var(--superficie); color: var(--texto); min-width: 0;
+}
+.formulario { display: grid; gap: 0.9rem; max-width: 460px; }
+.formulario .campo, .atribuicao-form .campo { font-size: 0.84rem; color: var(--texto); }
+.formulario .campo .mudo, .atribuicao-form .campo .mudo { font-weight: 450; }
+.formulario-linha { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 0.75rem; }
+.formulario.compacto { gap: 0.6rem; }
+.formulario.compacto .formulario-linha { grid-template-columns: 1fr; }
+.acoes-linha { display: flex; gap: 0.35rem; justify-content: flex-end; }
+.selo-manual {
+  display: inline-block; margin-left: 0.4rem; padding: 0 0.35rem; border-radius: 3px; vertical-align: 1px;
+  font-family: "Inter Variable", system-ui, sans-serif; font-size: 0.75rem; font-weight: 650;
+  background: var(--areia); color: var(--destaque-texto);
+}
+.atribuicao { margin-top: 1rem; padding: 0.75rem 0.9rem; border: 1px dashed var(--borda-forte); border-radius: 6px; display: grid; gap: 0.5rem; }
+.atribuicao p { margin: 0; font-size: 0.9rem; }
+.atribuicao.ativa { border-style: solid; border-color: #f6c9b3; background: var(--areia); }
+.atribuicao-form { margin-top: 1rem; padding: 0.9rem; border: 1px solid var(--borda); border-radius: 6px; background: #fafbfc; display: grid; gap: 0.6rem; }
+.atribuicao-form select, .atribuicao-form input[type="text"] { width: 100%; }
+.cadastro-rapido { border-left: 3px solid var(--borda-forte); padding: 0.4rem 0 0.4rem 0.75rem; margin: -0.2rem 0 0.2rem; }
+.link.alinhado { justify-self: start; padding-left: 0; margin-top: -0.35rem; }
+/* ícone de linha ao lado de motorista e placa */
+.icone { flex: none; color: var(--mudo); }
+.com-icone { display: inline-flex; align-items: center; gap: 0.35rem; vertical-align: -3px; }
+.com-icone.reboques { margin-left: 0.6rem; }

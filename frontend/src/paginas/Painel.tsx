@@ -106,7 +106,7 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
             <Kpi rotulo="Peso transportado" valor={fmt.ton(r.peso_kg)} detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`} />
             <Kpi rotulo="Frota e equipe" valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`} detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`} />
           </section>
-          {(r.sem_placa.ctes > 0 || r.placa_pelo_cte.ctes > 0 || r.por_romaneio.ctes > 0 || r.fora_do_faturamento.length > 0) && (
+          {(r.sem_placa.ctes > 0 || r.placa_pelo_cte.ctes > 0 || r.atribuido_manual.ctes > 0 || r.por_romaneio.ctes > 0 || r.fora_do_faturamento.length > 0) && (
             <div className="avisos">
               {r.sem_placa.ctes > 0 && (
                 <button className="aviso" onClick={() => setFiltros({ ...filtros, placa: "-" })}>
@@ -124,6 +124,12 @@ export default function Painel({ barra, filtros, setFiltros, navegar, aposMudanc
                 <div className="aviso neutro">
                   {r.placa_pelo_cte.ctes} CT-e sem MDF-e ({fmt.moedaCurta(r.placa_pelo_cte.faturamento)}) tiveram placa ou motorista lidos do próprio CT-e.
                 </div>
+              )}
+              {r.atribuido_manual.ctes > 0 && (
+                <button className="aviso neutro" onClick={() => navegar("viagens")}>
+                  {fmt.numero(r.atribuido_manual.ctes)} CT-e ({fmt.moedaCurta(r.atribuido_manual.faturamento)}) estão em viagens com placa ou motorista
+                  atribuídos à mão.
+                </button>
               )}
               {r.fora_do_faturamento.length > 0 && (
                 <button className="aviso neutro" onClick={() => navegar("ctes")}>

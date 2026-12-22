@@ -6,6 +6,8 @@ Regras:
 - Placa e motorista vêm do MDF-e autorizado mais recente que lista o CT-e; sem MDF-e, usa o que o próprio CT-e
   informar (leiaute 3.0, ObsCont ou texto de observação; ver parsers/veiculo_cte.py). origem_veiculo diz qual.
 - Motorista da viagem: primeiro condutor do MDF-e, ou o último incluído por evento 110114.
+- Atribuição manual (tabela atribuicoes, feita na tela da viagem) vale mais que tudo: troca a placa e/ou o motorista
+  do MDF-e (ou do romaneio) e de todos os CT-e da viagem. origem_veiculo vira "manual".
 """
 
 import unicodedata
@@ -13,7 +15,7 @@ import unicodedata
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .models import Cte, Evento, Mdfe
+from .models import Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
 
 AUTORIZADO = {"100", "150"}
 EVENTO_OK = {None, "134", "135", "136"}
@@ -33,7 +35,16 @@ def _nome_chave(nome: str) -> str:
     return " ".join(texto.split())
 
 
+def _atribuicoes(db: Session) -> dict[tuple[str, str], tuple[str | None, Motorista | None]]:
+    """(tipo, referência) -> (placa atribuída, motorista atribuído)."""
+    veiculos = {v.id: v.placa for v in db.scalars(select(Veiculo))}
+    motoristas = {m.id: m for m in db.scalars(select(Motorista))}
+    return {(a.tipo, a.referencia): (veiculos.get(a.veiculo_id), motoristas.get(a.motorista_id))
+            for a in db.scalars(select(Atribuicao))}
+
+
 def vincular(db: Session) -> None:
+    manuais = _atribuicoes(db)
     eventos = [e for e in db.scalars(select(Evento).order_by(Evento.data, Evento.id)) if e.status_sefaz in EVENTO_OK]
     cancelados = {e.chave_documento for e in eventos if e.tipo_evento == CANCELAMENTO}
     encerrados = {e.chave_documento for e in eventos if e.tipo_evento == ENCERRAMENTO}
@@ -54,6 +65,12 @@ def vincular(db: Session) -> None:
         condutor = inclusoes.get(m.chave) or (m.condutores[0] if m.condutores else None)
         m.motorista_nome = (condutor or {}).get("nome")
         m.motorista_cpf = (condutor or {}).get("cpf")
+        m.placa_viagem, m.origem_manual = m.placa, False
+        placa_man, mot_man = manuais.get(("mdfe", m.chave), (None, None))
+        if placa_man:
+            m.placa_viagem, m.origem_manual = placa_man, True
+        if mot_man:
+            m.motorista_nome, m.motorista_cpf, m.origem_manual = mot_man.nome, mot_man.cpf, True
 
     # CT-e -> MDF-e válido mais recente que o lista
     mdfe_do_cte: dict[str, Mdfe] = {}
@@ -72,6 +89,8 @@ def vincular(db: Session) -> None:
 
     # nome -> CPF dos motoristas conhecidos (MDF-e e CT-e que trazem CPF), para unificar quem vem só com o nome
     cpf_por_nome: dict[str, str] = {}
+    for mot in db.scalars(select(Motorista).where(Motorista.cpf.is_not(None))):  # o cadastro vem primeiro
+        cpf_por_nome.setdefault(_nome_chave(mot.nome), mot.cpf)
     for m in mdfes:
         for cond in [*(m.condutores or []), inclusoes.get(m.chave) or {}]:
             if cond.get("nome") and cond.get("cpf"):
@@ -96,7 +115,8 @@ def vincular(db: Session) -> None:
         c.rota = rotulo_rota(c.mun_inicio, c.uf_inicio, c.mun_fim, c.uf_fim)
         m = mdfe_do_cte.get(c.chave)
         if m is not None:  # o MDF-e é o documento oficial do veículo da viagem: tem prioridade
-            c.mdfe_id, c.placa, c.origem_veiculo = m.id, m.placa, "mdfe"
+            c.mdfe_id, c.placa = m.id, m.placa_viagem
+            c.origem_veiculo = "manual" if m.origem_manual else "mdfe"
             if m.motorista_nome:
                 c.motorista_nome, cpf = m.motorista_nome, m.motorista_cpf
             else:
@@ -107,10 +127,25 @@ def vincular(db: Session) -> None:
             c.origem_veiculo = "cte" if (c.placa_xml or c.motorista_nome_xml) else None
         # viagem: o MDF-e; sem MDF-e, o romaneio da carga (quando o CT-e informa)
         c.viagem_chave = f"M{c.mdfe_id}" if c.mdfe_id else (f"R{c.romaneio}" if c.romaneio else None)
+        if c.mdfe_id is None and c.romaneio:
+            placa_man, mot_man = manuais.get(("romaneio", c.romaneio), (None, None))
+            if placa_man:
+                c.placa, c.origem_veiculo = placa_man, "manual"
+            if mot_man:
+                c.motorista_nome, cpf, c.origem_veiculo = mot_man.nome, mot_man.cpf, "manual"
         if not cpf and c.motorista_nome:
             cpf = cpf_por_nome.get(_nome_chave(c.motorista_nome))
         c.motorista_chave = cpf or (_nome_chave(c.motorista_nome) if c.motorista_nome else None)
     db.commit()
+
+
+def condutor_do_xml(db: Session, m: Mdfe) -> dict:
+    """Motorista que o MDF-e informa (sem a atribuição manual): o último incluído por evento, ou o primeiro condutor."""
+    for e in db.scalars(select(Evento).where(Evento.chave_documento == m.chave, Evento.tipo_evento == INCLUSAO_CONDUTOR)
+                        .order_by(Evento.data.desc(), Evento.id.desc())):
+        if e.status_sefaz in EVENTO_OK and e.detalhes.get("nome"):
+            return {"nome": e.detalhes.get("nome"), "cpf": e.detalhes.get("cpf")}
+    return (m.condutores or [{}])[0] if m.condutores else {}
 
 
 def limpar_vinculos(db: Session) -> None:
