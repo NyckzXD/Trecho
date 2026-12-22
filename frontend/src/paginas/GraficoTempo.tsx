@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { api, fmt, type Filtros, type Grupo } from "../api";
-import { Erro, Esqueleto, useCarregar } from "../componentes";
+import { Erro, useCarregar } from "../componentes";
 import TabelaGrupo from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
 import { atrasoColuna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
@@ -142,7 +142,6 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
         </div>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="grafico" />}
       {dados && n === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {n > 0 && (
         <>

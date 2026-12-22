@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros } from "../api";
-import { BotaoExportar, Cabecalho, Erro, Esqueleto, useCarregar, Vazio } from "../componentes";
+import { BotaoExportar, Cabecalho, Erro, useCarregar, Vazio } from "../componentes";
+import { Carregando, Recarregavel } from "../Carregamento";
 import type { Navegar } from "../App";
 import TabelaGrupo, { ordenar, type Ordem } from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
@@ -45,20 +46,22 @@ export default function Resumos({ barra, filtros, setFiltros, dimensao, setDimen
         ))}
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
+      {!dados && !erro && <Carregando />}
       {dados && dados.length === 0 && !carregando && <Vazio>Nenhum CT-e no filtro atual.</Vazio>}
       {dados && dados.length > 0 && (
-        <TabelaGrupo
-          dimensao={dimensao}
-          dados={ordenar(dados, ordem, cronologico)}
-          ordem={ordem}
-          setOrdem={setOrdem}
-          recarregando={carga.carregando}
-          onSelecionar={dimensao === "viagem" ? undefined : (g) => {
-            const f = filtroDoGrupo(dimensao, g, filtros);
-            if (f) setFiltros(f);
-          }}
-        />
+        <Recarregavel ativo={carga.carregando}>
+          <TabelaGrupo
+            dimensao={dimensao}
+            dados={ordenar(dados, ordem, cronologico)}
+            ordem={ordem}
+            setOrdem={setOrdem}
+            recarregando={carga.carregando}
+            onSelecionar={dimensao === "viagem" ? undefined : (g) => {
+              const f = filtroDoGrupo(dimensao, g, filtros);
+              if (f) setFiltros(f);
+            }}
+          />
+        </Recarregavel>
       )}
     </>
   );

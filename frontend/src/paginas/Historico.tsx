@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, fmt } from "../api";
-import { Cabecalho, Erro, Esqueleto, useCarregar, Vazio } from "../componentes";
+import { Cabecalho, Erro, useCarregar, Vazio } from "../componentes";
 
 export default function Historico({ aposMudanca }: { aposMudanca: () => void }) {
   const { dados, erro, recarregar } = useCarregar(api.importacoes, []);
@@ -30,7 +30,6 @@ export default function Historico({ aposMudanca }: { aposMudanca: () => void }) 
       />
       <Erro msg={erro} onTentar={recarregar} />
       <Erro msg={erroAcao} />
-      {!dados && !erro && <Esqueleto tipo="tabela" />}
       {dados && dados.length === 0 && <Vazio>Nenhuma importação ainda.</Vazio>}
       {dados && dados.length > 0 && (
         <div className="tabela-envolve">

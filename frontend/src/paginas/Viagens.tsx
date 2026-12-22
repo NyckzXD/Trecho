@@ -9,12 +9,12 @@ import {
   type Viagem,
   type ViagemDetalhe,
 } from "../api";
+import { Carregando, Faixas, Recarregavel } from "../Carregamento";
 import {
   BotaoBaixar,
   BotaoExportar,
   Cabecalho,
   Erro,
-  Esqueleto,
   Gaveta,
   Paginacao,
   useCarregar,
@@ -464,6 +464,7 @@ function FormAtribuicao({
           onClick={salvar}
           disabled={enviando || carregando || novo !== null}
         >
+          {enviando && <Faixas />}
           {enviando ? "Salvando…" : "Salvar atribuição"}
         </button>
         <button type="button" className="btn" onClick={aoCancelar}>
@@ -599,7 +600,7 @@ function DetalheViagem({
       titulo={v && v.ref === id ? `Viagem · ${nomeViagem(v)}` : "Viagem"}
     >
       <Erro msg={erro} onTentar={recarregar} />
-      {!erro && !(v && v.ref === id) && <Esqueleto tipo="tabela" linhas={8} />}
+      {!erro && !(v && v.ref === id) && <Carregando />}
       {v && v.ref === id && (
         <>
           <div className="destaque-valor">
@@ -806,79 +807,80 @@ export default function Viagens({
         </span>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
       {dados && dados.itens.length === 0 && !carregando && (
         <Vazio>Nenhuma viagem no filtro atual.</Vazio>
       )}
       {dados && dados.itens.length > 0 && (
-        <div
-          className={`tabela-envolve ${carregando ? "recarregando" : ""}`}
-          aria-busy={carregando || undefined}
-        >
-          <table className="tabela">
-            <thead>
-              <tr>
-                <th>Viagem</th>
-                <th>Saída</th>
-                <th>Placa</th>
-                <th>Motorista</th>
-                <th>Rota</th>
-                <th className="num">CT-e</th>
-                <th className="num">Peso</th>
-                <th className="num">Faturamento</th>
-                <th className="col-acao">XMLs</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dados.itens.map((v) => (
-                <tr
-                  key={v.ref}
-                  className="clicavel"
-                  onClick={() => setAberta(v.ref)}
-                >
-                  <td className="nowrap">
-                    <button
-                      className="celula-acao forte"
-                      onClick={(e) => (e.stopPropagation(), setAberta(v.ref))}
-                      aria-label={`Abrir viagem ${nomeViagem(v)}`}
-                    >
-                      {nomeViagem(v)}
-                    </button>
-                    {v.tipo === "mdfe" && !v.encerrado && (
-                      <div className="pequeno mudo">em aberto</div>
-                    )}
-                    {v.tipo === "romaneio" && (
-                      <div className="pequeno mudo">sem MDF-e</div>
-                    )}
-                  </td>
-                  <td className="nowrap">
-                    {fmt.dataHora(v.inicio_viagem ?? v.emissao)}
-                  </td>
-                  <td className="mono nowrap">
-                    {v.placa ?? "—"}
-                    {v.atribuicao_manual && (
-                      <SeloManual titulo="Placa ou motorista atribuídos à mão" />
-                    )}
-                  </td>
-                  <td>{v.motorista_nome ?? "—"}</td>
-                  <td>{v.rota}</td>
-                  <td className="num">{v.ctes}</td>
-                  <td className="num nowrap">{fmt.ton(v.peso_kg)}</td>
-                  <td className="num nowrap forte">
-                    {fmt.moeda(v.faturamento)}
-                  </td>
-                  <td className="col-acao" onClick={(e) => e.stopPropagation()}>
-                    <BotaoBaixar
-                      pequeno
-                      url={api.urlXmlViagem(v.ref)}
-                      rotulo={`Baixar XMLs da viagem ${nomeViagem(v)} (.zip)`}
-                    />
-                  </td>
+        <Recarregavel ativo={carregando}>
+          <div
+            className={`tabela-envolve ${carregando ? "recarregando" : ""}`}
+            aria-busy={carregando || undefined}
+          >
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>Viagem</th>
+                  <th>Saída</th>
+                  <th>Placa</th>
+                  <th>Motorista</th>
+                  <th>Rota</th>
+                  <th className="num">CT-e</th>
+                  <th className="num">Peso</th>
+                  <th className="num">Faturamento</th>
+                  <th className="col-acao">XMLs</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {dados.itens.map((v) => (
+                  <tr
+                    key={v.ref}
+                    className="clicavel"
+                    onClick={() => setAberta(v.ref)}
+                  >
+                    <td className="nowrap">
+                      <button
+                        className="celula-acao forte"
+                        onClick={(e) => (e.stopPropagation(), setAberta(v.ref))}
+                        aria-label={`Abrir viagem ${nomeViagem(v)}`}
+                      >
+                        {nomeViagem(v)}
+                      </button>
+                      {v.tipo === "mdfe" && !v.encerrado && (
+                        <div className="pequeno mudo">em aberto</div>
+                      )}
+                      {v.tipo === "romaneio" && (
+                        <div className="pequeno mudo">sem MDF-e</div>
+                      )}
+                    </td>
+                    <td className="nowrap">
+                      {fmt.dataHora(v.inicio_viagem ?? v.emissao)}
+                    </td>
+                    <td className="mono nowrap">
+                      {v.placa ?? "—"}
+                      {v.atribuicao_manual && (
+                        <SeloManual titulo="Placa ou motorista atribuídos à mão" />
+                      )}
+                    </td>
+                    <td>{v.motorista_nome ?? "—"}</td>
+                    <td>{v.rota}</td>
+                    <td className="num">{v.ctes}</td>
+                    <td className="num nowrap">{fmt.ton(v.peso_kg)}</td>
+                    <td className="num nowrap forte">
+                      {fmt.moeda(v.faturamento)}
+                    </td>
+                    <td className="col-acao" onClick={(e) => e.stopPropagation()}>
+                      <BotaoBaixar
+                        pequeno
+                        url={api.urlXmlViagem(v.ref)}
+                        rotulo={`Baixar XMLs da viagem ${nomeViagem(v)} (.zip)`}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Recarregavel>
       )}
       {dados && (
         <Paginacao

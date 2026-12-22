@@ -10,7 +10,7 @@ import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
 import Cadastros from "./paginas/Cadastros";
 import Entrar from "./paginas/Entrar";
-import { Abertura, DURACAO_ABERTURA, DURACAO_SAIDA } from "./Carregamento";
+import { Abertura, DURACAO_ABERTURA, DURACAO_SAIDA, Transicao } from "./Carregamento";
 
 export type { Pagina };
 export type Navegar = (
@@ -140,9 +140,6 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
   // atualiza só as opções dos filtros (placas e motoristas novos), sem remontar a página aberta
   const [versaoOpcoes, setVersaoOpcoes] = useState(0);
   const { opcoes, conferidas } = useOpcoes(versao * 10_000 + versaoOpcoes);
-  useEffect(() => {
-    if (conferidas) aoCarregar();
-  }, [conferidas, aoCarregar]);
 
   useEffect(() => {
     const aoMudar = () => setRota(lerRota());
@@ -150,16 +147,28 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
     return () => window.removeEventListener("hashchange", aoMudar);
   }, []);
 
-  // Trocou de página (pelo menu, por um link ou pelo Voltar): volta ao topo e leva o foco ao título, para o leitor de tela anunciar a página nova.
+  // Trocou de página (pelo menu, por um link ou pelo Voltar): volta ao topo e, quando ela aparece, leva o foco ao título,
+  // para o leitor de tela anunciar a página nova.
   const paginaAnterior = useRef(pagina);
+  const focarTitulo = useRef(false);
   useEffect(() => {
     if (paginaAnterior.current === pagina) return;
     paginaAnterior.current = pagina;
+    focarTitulo.current = true;
     window.scrollTo(0, 0);
-    document
-      .querySelector<HTMLElement>("main h1")
-      ?.focus({ preventScroll: true });
   }, [pagina]);
+  // a primeira página carrega atrás da abertura, que só sai quando ela está pronta
+  const [primeira, setPrimeira] = useState(true);
+  const aoMostrar = () => {
+    setPrimeira(false);
+    aoCarregar();
+    // depois dos efeitos desta renderização: uma seção imediata aparece antes de o efeito acima marcar a troca
+    setTimeout(() => {
+      if (!focarTitulo.current) return;
+      focarTitulo.current = false;
+      document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
+    });
+  };
 
   const ir = (nova: Rota) => {
     const hash = montarRota(nova);
@@ -224,7 +233,13 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
       </nav>
       <main className="conteudo" id="conteudo" tabIndex={-1}>
         {/* importação e cadastros não remontam após mudar algo: os resultados e a aba escolhida continuam na tela */}
-        <div key={pagina === "importar" || pagina === "cadastros" ? pagina : `${pagina}-${versao}`}>
+        <Transicao
+          key={pagina === "importar" || pagina === "cadastros" ? pagina : `${pagina}-${versao}`}
+          esperar={!conferidas}
+          imediata={pagina === "importar"}
+          semMinimo={primeira}
+          aoMostrar={aoMostrar}
+        >
           {pagina === "painel" && (
             <Painel
               barra={barra}
@@ -252,7 +267,7 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
           )}
           {pagina === "cadastros" && <Cadastros aposMudanca={aposAtribuir} />}
           {pagina === "historico" && <Historico aposMudanca={aposMudanca} />}
-        </div>
+        </Transicao>
       </main>
     </div>
   );

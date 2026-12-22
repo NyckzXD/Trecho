@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, fmt, TIPO_VEICULO, type Motorista, type Veiculo } from "../api";
-import { Cabecalho, Erro, Esqueleto, Gaveta, useCarregar, Vazio } from "../componentes";
+import { Faixas } from "../Carregamento";
+import { Cabecalho, Erro, Gaveta, useCarregar, Vazio } from "../componentes";
 import { IconePessoa, IconeVeiculo } from "../icones";
 import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
 
@@ -80,6 +81,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
         acoes={
           <>
             <button className="btn" onClick={trazer} disabled={trazendo} title="Cadastra as placas e os motoristas que aparecem nos XMLs importados">
+              {trazendo && <Faixas />}
               {trazendo ? "Buscando…" : "Trazer dos documentos"}
             </button>
             <button className="btn primario" onClick={() => setEditando({ aba, item: null })}>
@@ -117,7 +119,6 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
       )}
       <Erro msg={atual.erro} onTentar={atual.recarregar} />
       <Erro msg={erroAcao} />
-      {!atual.dados && !atual.erro && <Esqueleto tipo="tabela" linhas={6} />}
       {atual.dados && total === 0 && (
         <Vazio>
           {aba === "motoristas" ? "Nenhum motorista cadastrado." : "Nenhuma placa cadastrada."} Cadastre um por um ou use <strong>Trazer dos documentos</strong>{" "}

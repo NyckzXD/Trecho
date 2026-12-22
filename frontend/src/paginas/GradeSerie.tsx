@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros, type Grupo, type Serie } from "../api";
-import { Erro, Esqueleto, useCarregar } from "../componentes";
+import { Erro, useCarregar } from "../componentes";
 import { atrasoColuna, coluna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 import { filtroDoGrupo } from "./selecao";
 
@@ -177,7 +177,6 @@ export default function GradeSerie({ filtros, setFiltros, escalaInicial }: {
         </div>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="grade" />}
       {dados && grupos.length === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {grupos.length > 0 && periodos.length > 0 && (
         <>

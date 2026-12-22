@@ -178,7 +178,6 @@ tr.aberta td { background: #f5f7fa; border-bottom-color: transparent; }
 .vazio { background: var(--superficie); border: 1px dashed var(--borda-forte); border-radius: var(--raio); padding: 2.5rem; text-align: center; color: var(--mudo); }
 .alerta { padding: 0.75rem 1rem; border-radius: 6px; margin: 1rem 0; }
 .alerta.erro { background: var(--alta-bg); color: var(--alta); border: 1px solid #f3c1bc; display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.carregando { color: var(--mudo); }
 
 /* importação */
 .zona {
@@ -357,16 +356,6 @@ button.mini-nome:hover { color: var(--primaria); text-decoration: underline; tex
 .mini-area svg { display: block; }
 .mini-rodape { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--mudo); margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
 .mini-rodape .forte { color: var(--texto); }
-
-/* esqueletos de carregamento */
-@keyframes pulsar { 50% { opacity: 0.55; } }
-.esq { border-radius: 6px; background: #e8ebef; animation: pulsar 1.4s ease-in-out infinite; }
-.esq-kpi { height: 88px; border-radius: var(--raio); }
-.esq-grafico { height: 260px; }
-.esq-mini { height: 150px; }
-.esq-tabela { display: grid; gap: 0.5rem; padding: 0.25rem 0; }
-.esq-linha { height: 2rem; }
-.esq-linha:nth-child(odd) { opacity: 0.7; }
 
 /* ---------- animações ---------- */
 html { scroll-behavior: smooth; }
@@ -629,23 +618,41 @@ input[type="text"] {
 
 .abertura { --espera: 0.25s; position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--fundo); color: var(--primaria); }
 .abertura.completa { --espera: 0.1s; background: var(--primaria); color: #fff; }
-.abertura svg { width: min(300px, 62vw); height: auto; overflow: visible; }
-.abertura-simbolo { fill: var(--destaque); }
-.abertura .faixa {
-  animation:
-    faixa-nascer 0.95s calc(var(--espera) + var(--ordem) * 0.06s) both,
-    faixa-correr 1.4s calc(var(--espera) + 1.9s + var(--ordem) * 0.15s) infinite;
+.abertura svg { width: min(300px, 62vw); height: auto; }
+
+/* logo animada: tempos na versão da abertura e na rápida (seções, abas, filtros) */
+.logo-animada {
+  --nascer: 0.95s; --passo: 0.06s; --nome: 0.8s; --letra-dura: 0.4s; --passo-letra: 0.05s; --correr: 1.9s;
+  display: block; overflow: visible;
 }
-.abertura-nome { stroke: currentColor; stroke-width: 26; fill: none; }
-.abertura-nome .cheio { fill: currentColor; stroke: none; }
+.logo-animada.rapida { --nascer: 0.45s; --passo: 0.03s; --nome: 0.26s; --letra-dura: 0.25s; --passo-letra: 0.025s; --correr: 0.9s; }
+.logo-simbolo { fill: var(--destaque); }
+.logo-animada .faixa {
+  animation:
+    faixa-nascer var(--nascer) calc(var(--espera) + var(--ordem) * var(--passo)) both,
+    faixa-correr 1.4s calc(var(--espera) + var(--correr) + var(--ordem) * 0.15s) infinite;
+}
+.logo-nome { stroke: currentColor; stroke-width: 26; fill: none; }
+.logo-nome .cheio { fill: currentColor; stroke: none; }
 @keyframes letra-entrar { from { opacity: 0; transform: translateX(-22px); } }
-.abertura-nome > g { animation: letra-entrar 0.4s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--espera) + 0.8s + var(--letra) * 0.05s) both; }
-.abertura-nome > g:nth-child(1) { --letra: 0; }
-.abertura-nome > g:nth-child(2) { --letra: 1; }
-.abertura-nome > g:nth-child(3) { --letra: 2; }
-.abertura-nome > g:nth-child(4) { --letra: 3; }
-.abertura-nome > g:nth-child(5) { --letra: 4; }
-.abertura-nome > g:nth-child(6) { --letra: 5; }
+.logo-nome > g { animation: letra-entrar var(--letra-dura) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--espera) + var(--nome) + var(--letra) * var(--passo-letra)) both; }
+.logo-nome > g:nth-child(1) { --letra: 0; }
+.logo-nome > g:nth-child(2) { --letra: 1; }
+.logo-nome > g:nth-child(3) { --letra: 2; }
+.logo-nome > g:nth-child(4) { --letra: 3; }
+.logo-nome > g:nth-child(5) { --letra: 4; }
+.logo-nome > g:nth-child(6) { --letra: 5; }
+
+/* a mesma logo sem fundo, dentro da página; --espera evita que ela pisque em respostas rápidas */
+.carregando { --espera: 0.2s; display: grid; place-items: center; min-height: 240px; color: var(--primaria); }
+.carregando svg { width: 148px; height: auto; }
+.transicao .carregando { --espera: 0s; min-height: calc(100dvh - 6rem); }
+.recarregavel { position: relative; }
+.recarregavel-conteudo { transition: opacity 0.15s; }
+.recarregavel.ativo > .recarregavel-conteudo { opacity: 0.16; transition: opacity 0.2s 0.2s; }
+/* acompanha a rolagem: fica no meio da janela mesmo em tabelas longas */
+.recarregavel > .carregando { position: absolute; inset: 0; min-height: 0; place-items: start center; pointer-events: none; }
+.recarregavel > .carregando svg { position: sticky; top: 45vh; margin: 2rem 0 1rem; }
 
 /* saída: a completa corre para a direita, cortada no ângulo de 16° da marca (28.7vh = tan 16° da altura); a rápida só some */
 @keyframes abertura-correr {
@@ -658,5 +665,5 @@ input[type="text"] {
 
 @media (prefers-reduced-motion: reduce) {
   /* sem piscar: a logo e as faixas ficam paradas */
-  .faixas .faixa, .abertura .faixa, .abertura-nome > g { animation: none !important; }
+  .faixas .faixa, .logo-animada .faixa, .logo-nome > g { animation: none !important; }
 }

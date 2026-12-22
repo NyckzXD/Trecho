@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, fmt, FONTE_CTE, SITUACAO, type Cte, type Filtros } from "../api";
-import { BotaoBaixar, BotaoExportar, Cabecalho, Erro, Esqueleto, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
+import { Recarregavel } from "../Carregamento";
+import { BotaoBaixar, BotaoExportar, Cabecalho, Erro, Gaveta, Paginacao, useCarregar, Vazio } from "../componentes";
 
 const LIMITE = 50;
 
@@ -115,60 +116,61 @@ export default function Ctes({ barra, filtros }: { barra: ReactNode; filtros: Fi
         </form>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="tabela" linhas={10} />}
       {dados && dados.itens.length === 0 && !carregando && <Vazio>Nenhum CT-e no filtro atual.</Vazio>}
       {dados && dados.itens.length > 0 && (
-        <div className={`tabela-envolve ${carregando ? "recarregando" : ""}`} aria-busy={carregando || undefined}>
-          <table className="tabela">
-            <thead>
-              <tr>
-                <th>CT-e</th>
-                <th>Emissão</th>
-                <th>Cliente (tomador)</th>
-                <th>Rota</th>
-                <th>Placa</th>
-                <th>Motorista</th>
-                <th className="num">Peso</th>
-                <th className="num">Valor</th>
-                <th className="col-acao">XML</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dados.itens.map((c) => (
-                <tr key={c.id} className={`clicavel ${c.situacao !== "valido" ? "riscado" : ""}`} onClick={() => setAberto(c)}>
-                  <td className="nowrap">
-                    <button className="celula-acao forte" onClick={(e) => (e.stopPropagation(), setAberto(c))} aria-label={`Abrir CT-e ${c.numero}`}>
-                      {c.numero}
-                    </button>
-                    {c.situacao !== "valido" && <div className="pequeno txt-alerta">{SITUACAO[c.situacao]}</div>}
-                  </td>
-                  <td className="nowrap">{fmt.data(c.emissao)}</td>
-                  <td>{c.tomador_nome}</td>
-                  <td>{c.rota}</td>
-                  <td className="mono nowrap">
-                    {c.placa ?? <span className="mudo">—</span>}
-                    {c.origem_veiculo === "manual" && (
-                      <span className="tag-origem" title="Placa ou motorista atribuídos à mão na viagem">
-                        manual
-                      </span>
-                    )}
-                    {c.origem_veiculo === "cte" && (
-                      <span className="tag-origem" title="Placa lida do próprio CT-e (sem MDF-e importado)">
-                        CT-e
-                      </span>
-                    )}
-                  </td>
-                  <td>{c.motorista_nome ?? <span className="mudo">—</span>}</td>
-                  <td className="num nowrap">{fmt.ton(c.peso_kg)}</td>
-                  <td className="num nowrap forte">{fmt.moeda(c.valor_prestacao)}</td>
-                  <td className="col-acao" onClick={(e) => e.stopPropagation()}>
-                    <BotaoBaixar pequeno url={api.urlXmlCte(c.id)} rotulo={`Baixar XML do CT-e ${c.numero}`} />
-                  </td>
+        <Recarregavel ativo={carregando}>
+          <div className={`tabela-envolve ${carregando ? "recarregando" : ""}`} aria-busy={carregando || undefined}>
+            <table className="tabela">
+              <thead>
+                <tr>
+                  <th>CT-e</th>
+                  <th>Emissão</th>
+                  <th>Cliente (tomador)</th>
+                  <th>Rota</th>
+                  <th>Placa</th>
+                  <th>Motorista</th>
+                  <th className="num">Peso</th>
+                  <th className="num">Valor</th>
+                  <th className="col-acao">XML</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {dados.itens.map((c) => (
+                  <tr key={c.id} className={`clicavel ${c.situacao !== "valido" ? "riscado" : ""}`} onClick={() => setAberto(c)}>
+                    <td className="nowrap">
+                      <button className="celula-acao forte" onClick={(e) => (e.stopPropagation(), setAberto(c))} aria-label={`Abrir CT-e ${c.numero}`}>
+                        {c.numero}
+                      </button>
+                      {c.situacao !== "valido" && <div className="pequeno txt-alerta">{SITUACAO[c.situacao]}</div>}
+                    </td>
+                    <td className="nowrap">{fmt.data(c.emissao)}</td>
+                    <td>{c.tomador_nome}</td>
+                    <td>{c.rota}</td>
+                    <td className="mono nowrap">
+                      {c.placa ?? <span className="mudo">—</span>}
+                      {c.origem_veiculo === "manual" && (
+                        <span className="tag-origem" title="Placa ou motorista atribuídos à mão na viagem">
+                          manual
+                        </span>
+                      )}
+                      {c.origem_veiculo === "cte" && (
+                        <span className="tag-origem" title="Placa lida do próprio CT-e (sem MDF-e importado)">
+                          CT-e
+                        </span>
+                      )}
+                    </td>
+                    <td>{c.motorista_nome ?? <span className="mudo">—</span>}</td>
+                    <td className="num nowrap">{fmt.ton(c.peso_kg)}</td>
+                    <td className="num nowrap forte">{fmt.moeda(c.valor_prestacao)}</td>
+                    <td className="col-acao" onClick={(e) => e.stopPropagation()}>
+                      <BotaoBaixar pequeno url={api.urlXmlCte(c.id)} rotulo={`Baixar XML do CT-e ${c.numero}`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Recarregavel>
       )}
       {dados && <Paginacao total={dados.total} inicio={inicio} limite={LIMITE} onChange={setInicio} />}
       <DetalheCte c={aberto} onFechar={() => setAberto(null)} />

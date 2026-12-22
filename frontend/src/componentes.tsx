@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { baixar } from "./api";
-import { Faixas } from "./Carregamento";
+import { Faixas, usePendencia } from "./Carregamento";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -18,6 +18,7 @@ export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(recarregar, [recarregar]);
+  usePendencia(carregando);
   return { dados, erro, carregando, recarregar };
 }
 
@@ -43,44 +44,6 @@ export function Erro({ msg, onTentar }: { msg: string | null; onTentar?: () => v
           Tentar novamente
         </button>
       )}
-    </div>
-  );
-}
-
-/** Marcador de carregamento com o formato do conteúdo que vem (evita a tela em branco e o "pulo" quando os dados chegam). */
-export function Esqueleto({ tipo, linhas = 6 }: { tipo: "tabela" | "kpis" | "grafico" | "grade"; linhas?: number }) {
-  const anuncio = <span className="sr">Carregando…</span>;
-  if (tipo === "kpis")
-    return (
-      <div className="kpis" role="status">
-        {anuncio}
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="esq esq-kpi" aria-hidden="true" />
-        ))}
-      </div>
-    );
-  if (tipo === "grafico")
-    return (
-      <div role="status">
-        {anuncio}
-        <div className="esq esq-grafico" aria-hidden="true" />
-      </div>
-    );
-  if (tipo === "grade")
-    return (
-      <div className="grade-mini" role="status">
-        {anuncio}
-        {Array.from({ length: linhas }, (_, i) => (
-          <div key={i} className="esq esq-mini" aria-hidden="true" />
-        ))}
-      </div>
-    );
-  return (
-    <div className="esq-tabela" role="status">
-      {anuncio}
-      {Array.from({ length: linhas }, (_, i) => (
-        <div key={i} className="esq esq-linha" aria-hidden="true" />
-      ))}
     </div>
   );
 }
