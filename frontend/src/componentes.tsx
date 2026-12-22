@@ -181,10 +181,22 @@ export function BotaoBaixar({ url, children, rotulo, pequeno }: { url: string; c
 }
 
 /**
- * Painel lateral modal. Usa <dialog> nativo com showModal(): o foco entra na gaveta e fica preso nela,
+ * Painel lateral modal (ou, com `central`, uma janela no meio da tela). Usa <dialog> nativo com showModal(): o foco entra na gaveta e fica preso nela,
  * o resto da página fica inerte, Esc fecha e, ao fechar, o foco volta para quem abriu.
  */
-export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean; onFechar: () => void; titulo: ReactNode; children: ReactNode }) {
+export function Gaveta({
+  aberta,
+  onFechar,
+  titulo,
+  children,
+  central,
+}: {
+  aberta: boolean;
+  onFechar: () => void;
+  titulo: ReactNode;
+  children: ReactNode;
+  central?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const anterior = useRef<HTMLElement | null>(null);
   const tituloId = useId();
@@ -212,13 +224,15 @@ export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean
   return (
     <dialog
       ref={ref}
-      className="gaveta"
+      className={central ? "gaveta janela" : "gaveta"}
       aria-labelledby={tituloId}
+      // Esc/fechar de uma janela aberta por cima (dentro desta, na árvore do React) chega aqui também: ignora
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onFechar();
       }}
-      onClose={aoFechar}
+      onClose={(e) => e.target === e.currentTarget && aoFechar()}
       // o próprio <dialog> só recebe o clique quando ele cai no fundo escurecido (::backdrop)
       onClick={(e) => e.target === e.currentTarget && onFechar()}
     >

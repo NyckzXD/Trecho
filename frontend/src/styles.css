@@ -596,7 +596,7 @@ input[type="text"] {
 .com-icone.reboques { margin-left: 0.6rem; }
 /* viagem sem atribuição: só o botão, no centro da caixa pontilhada */
 .atribuicao:not(.ativa) { padding: 1rem; }
-.atribuicao:not(.ativa) .acoes { justify-content: center; }
+.atribuicao:not(.ativa) > .acoes { justify-content: center; }
 /* conjunto na atribuição: uma tração e vários reboques */
 .links-campo { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: -0.35rem; }
 .links-campo .link { padding-left: 0; }
@@ -606,3 +606,13 @@ input[type="text"] {
 .reboque-linha { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; }
 .reboque-ordem { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .btn-icone.pequeno { min-width: 32px; min-height: 32px; font-size: 1.3rem; }
+/* janela no meio da tela (Gaveta central): atribuição de conjunto e motorista */
+.gaveta.janela {
+  margin: auto; height: fit-content; width: min(560px, calc(100% - 2rem)); max-height: calc(100dvh - 4rem);
+  border-radius: 10px; box-shadow: 0 16px 48px rgba(16, 24, 40, 0.25);
+}
+.gaveta.janela[open] { animation: janela-entrar 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes janela-entrar { from { transform: translateY(8px) scale(0.98); opacity: 0; } }
+.gaveta.janela .gaveta-interna { height: auto; max-height: calc(100dvh - 4rem); }
+.gaveta.janela .gaveta-corpo { padding: 1.1rem 1.25rem 1.25rem; }
+.gaveta.janela .atribuicao-form { margin: 0; padding: 0; border: 0; background: none; gap: 0.7rem; }

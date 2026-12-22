@@ -263,6 +263,7 @@ function FormAtribuicao({
           value={veiculoId}
           onChange={(e) => setVeiculoId(e.target.value)}
           disabled={carregando || tracoes.length === 0}
+          data-autofocus
         >
           <option value="" disabled hidden>
             {tracoes.length === 0
@@ -492,16 +493,21 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
       setErro((e as Error).message);
     }
   };
-  if (editando)
-    return (
-      <FormAtribuicao
-        v={v}
-        aoSalvar={() => (setEditando(false), aoMudar())}
-        aoCancelar={() => setEditando(false)}
-      />
-    );
   return (
     <div className={`atribuicao ${a ? "ativa" : ""}`}>
+      {/* janela no meio da tela, por cima do detalhe da viagem */}
+      <Gaveta
+        central
+        aberta={editando}
+        onFechar={() => setEditando(false)}
+        titulo={`${a ? "Alterar atribuição" : "Atribuir placa/motorista"} · ${nomeViagem(v)}`}
+      >
+        <FormAtribuicao
+          v={v}
+          aoSalvar={() => (setEditando(false), aoMudar())}
+          aoCancelar={() => setEditando(false)}
+        />
+      </Gaveta>
       {a ? (
         <p>
           <strong>Atribuição manual</strong>
