@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { api, fmt, type Filtros, type Grupo } from "../api";
-import { Erro, Esqueleto, useCarregar } from "../componentes";
+import { Erro, useCarregar } from "../componentes";
 import TabelaGrupo from "./TabelaGrupo";
 import { filtroDoGrupo } from "./selecao";
 import { atrasoColuna, escalaY, formatar, MEDIDAS, rotuloX, useGeracao, useLargura, type Escala, type Medida } from "../graficos";
 
-const ALTURA = 260;
-const M = { topo: 24, dir: 12, base: 30, esq: 72 };
+const ALTURA_MIN = 210;
 
 /** Barra em pílula: as duas pontas arredondadas, apoiada na base. Barras baixas viram uma pílula achatada. */
 function pilula(cx: number, y: number, w: number, base: number, cls: string, extra: Record<string, unknown> = {}) {
@@ -60,7 +59,8 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
   const [medida, setMedida] = useState<Medida>("faturamento");
   const [verTabela, setVerTabela] = useState(false);
   const [foco, setFoco] = useState<number | null>(null);
-  const { ref, largura } = useLargura();
+  const { ref, largura, altura, k } = useLargura();
+  const [alturaPresa, setAlturaPresa] = useState<number>(); // com a tabela aberta, o gráfico não encolhe para dar lugar a ela
   const { dados, erro, carregando, recarregar } = useCarregar(() => api.agrupado(escala, filtros), [escala, JSON.stringify(filtros)]);
 
   useEffect(() => setEscala(escalaInicial), [escalaInicial]);
@@ -74,21 +74,23 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
   const comValor = valores.filter((v) => v > 0);
   const media = comValor.length ? valores.reduce((a, b) => a + b, 0) / pontos.length : 0;
 
+  const M = { topo: 24 * k, dir: 12 * k, base: 30 * k, esq: 72 * k };
   const larg = Math.max(largura, 280);
+  const alt = Math.max(altura, ALTURA_MIN);
   const plotW = larg - M.esq - M.dir;
-  const plotH = ALTURA - M.topo - M.base;
+  const plotH = alt - M.topo - M.base;
   const base = M.topo + plotH;
   const n = pontos.length;
   const banda = n ? plotW / n : plotW;
   const cx = (i: number) => M.esq + banda * (i + 0.5);
   const y = (v: number) => M.topo + plotH * (1 - v / topo);
   const emLinha = escala === "dia" && n > 31; // poucos dias leem melhor como colunas
-  const larguraCol = Math.max(4, Math.min(40, banda * 0.56));
+  const larguraCol = Math.max(4, Math.min(40 * k, banda * 0.56));
   const nomeAnterior = escala === "mes" ? "Mês anterior" : "Dia anterior";
 
   const marcasY: number[] = [];
   for (let v = 0; v <= topo + passo / 2; v += passo) marcasY.push(v);
-  const cadaX = Math.max(1, Math.ceil(56 / banda));
+  const cadaX = Math.max(1, Math.ceil((56 * k) / banda));
   const iMax = valores.indexOf(max);
 
   const selecionar = (i: number) => {
@@ -142,7 +144,6 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
         </div>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
-      {!dados && !erro && <Esqueleto tipo="grafico" />}
       {dados && n === 0 && <p className="mudo">Nada no filtro atual.</p>}
       {n > 0 && (
         <>
@@ -160,11 +161,11 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
               {escala === "dia" && " (dias sem CT-e contam como zero)"}
             </span>
           </p>
-          <div ref={ref} className={`grafico-area ${carregando ? "recarregando" : ""}`}>
+          <div ref={ref} className={`grafico-area ${carregando ? "recarregando" : ""}`} style={{ minHeight: alturaPresa }}>
             {largura > 0 && (
               <svg
                 width={larg}
-                height={ALTURA}
+                height={alt}
                 role="img"
                 tabIndex={0}
                 aria-label={`${nomeMedida} por ${escala === "mes" ? "mês" : "dia"}: ${n} períodos, máximo ${formatar(medida, max)} em ${rotuloX(pontos[iMax].chave, escala)}. Use as setas para percorrer e Enter para filtrar.`}
@@ -184,7 +185,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
                 ))}
                 {pontos.map((p, i) =>
                   i % cadaX === 0 ? (
-                    <text key={p.chave} x={cx(i)} y={base + 18} textAnchor="middle" className="marca-x">
+                    <text key={p.chave} x={cx(i)} y={base + 18 * k} textAnchor="middle" className="marca-x">
                       {rotuloX(p.chave, escala)}
                     </text>
                   ) : null,
@@ -209,7 +210,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
                 {emLinha && foco != null && <line x1={cx(foco)} x2={cx(foco)} y1={M.topo} y2={base} className="mira" />}
                 {emLinha && foco != null && <circle cx={cx(foco)} cy={y(valores[foco])} r={4.5} className="serie-ponto" />}
                 {max > 0 && foco == null && (
-                  <text key={`maximo-${geracao}`} x={Math.min(Math.max(cx(iMax), M.esq + 40), larg - M.dir - 40)} y={y(max) - 8} textAnchor="middle" className="rotulo-direto">
+                  <text key={`maximo-${geracao}`} x={Math.min(Math.max(cx(iMax), M.esq + 40 * k), larg - M.dir - 40 * k)} y={y(max) - 8} textAnchor="middle" className="rotulo-direto">
                     {formatar(medida, max, true)}
                   </text>
                 )}
@@ -246,7 +247,7 @@ export default function GraficoTempo({ filtros, setFiltros, escalaInicial }: {
               </div>
             )}
           </div>
-          <button className="link" onClick={() => setVerTabela((v) => !v)} aria-expanded={verTabela}>
+          <button className="link" onClick={() => (setAlturaPresa(verTabela ? undefined : altura), setVerTabela(!verTabela))} aria-expanded={verTabela}>
             {verTabela ? "Esconder tabela" : "Ver em tabela"}
           </button>
           {verTabela && dados && (

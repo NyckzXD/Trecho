@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { baixar } from "./api";
+import { Faixas, usePendencia } from "./Carregamento";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -17,6 +18,7 @@ export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(recarregar, [recarregar]);
+  usePendencia(carregando);
   return { dados, erro, carregando, recarregar };
 }
 
@@ -46,44 +48,6 @@ export function Erro({ msg, onTentar }: { msg: string | null; onTentar?: () => v
   );
 }
 
-/** Marcador de carregamento com o formato do conteúdo que vem (evita a tela em branco e o "pulo" quando os dados chegam). */
-export function Esqueleto({ tipo, linhas = 6 }: { tipo: "tabela" | "kpis" | "grafico" | "grade"; linhas?: number }) {
-  const anuncio = <span className="sr">Carregando…</span>;
-  if (tipo === "kpis")
-    return (
-      <div className="kpis" role="status">
-        {anuncio}
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="esq esq-kpi" aria-hidden="true" />
-        ))}
-      </div>
-    );
-  if (tipo === "grafico")
-    return (
-      <div role="status">
-        {anuncio}
-        <div className="esq esq-grafico" aria-hidden="true" />
-      </div>
-    );
-  if (tipo === "grade")
-    return (
-      <div className="grade-mini" role="status">
-        {anuncio}
-        {Array.from({ length: linhas }, (_, i) => (
-          <div key={i} className="esq esq-mini" aria-hidden="true" />
-        ))}
-      </div>
-    );
-  return (
-    <div className="esq-tabela" role="status">
-      {anuncio}
-      {Array.from({ length: linhas }, (_, i) => (
-        <div key={i} className="esq esq-linha" aria-hidden="true" />
-      ))}
-    </div>
-  );
-}
-
 export function Vazio({ children }: { children: ReactNode }) {
   return <div className="vazio">{children}</div>;
 }
@@ -108,7 +72,7 @@ export function Paginacao({ total, inicio, limite, onChange }: { total: number; 
 
 function IconeBaixar() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="1.0667rem" height="1.0667rem" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 2v8m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -157,8 +121,8 @@ export function BotaoBaixar({ url, children, rotulo, pequeno }: { url: string; c
   };
   return (
     <span className="baixar">
-      <button ref={botao} type="button" className={pequeno ? "btn pequeno" : "btn"} onClick={clicar} disabled={baixando} aria-label={rotulo} title={rotulo}>
-        <IconeBaixar />
+      <button ref={botao} type="button" className={pequeno ? "btn pequeno" : "btn"} onClick={clicar} disabled={baixando} aria-label={rotulo} title={rotulo} aria-busy={baixando || undefined}>
+        {baixando ? <Faixas altura={12} /> : <IconeBaixar />}
         {children}
       </button>
       {erro && !balao && (
@@ -181,10 +145,22 @@ export function BotaoBaixar({ url, children, rotulo, pequeno }: { url: string; c
 }
 
 /**
- * Painel lateral modal. Usa <dialog> nativo com showModal(): o foco entra na gaveta e fica preso nela,
+ * Painel lateral modal (ou, com `central`, uma janela no meio da tela). Usa <dialog> nativo com showModal(): o foco entra na gaveta e fica preso nela,
  * o resto da página fica inerte, Esc fecha e, ao fechar, o foco volta para quem abriu.
  */
-export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean; onFechar: () => void; titulo: ReactNode; children: ReactNode }) {
+export function Gaveta({
+  aberta,
+  onFechar,
+  titulo,
+  children,
+  central,
+}: {
+  aberta: boolean;
+  onFechar: () => void;
+  titulo: ReactNode;
+  children: ReactNode;
+  central?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const anterior = useRef<HTMLElement | null>(null);
   const tituloId = useId();
@@ -212,13 +188,15 @@ export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean
   return (
     <dialog
       ref={ref}
-      className="gaveta"
+      className={central ? "gaveta janela" : "gaveta"}
       aria-labelledby={tituloId}
+      // Esc/fechar de uma janela aberta por cima (dentro desta, na árvore do React) chega aqui também: ignora
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onFechar();
       }}
-      onClose={aoFechar}
+      onClose={(e) => e.target === e.currentTarget && aoFechar()}
       // o próprio <dialog> só recebe o clique quando ele cai no fundo escurecido (::backdrop)
       onClick={(e) => e.target === e.currentTarget && onFechar()}
     >

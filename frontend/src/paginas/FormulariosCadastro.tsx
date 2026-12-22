@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { api, TIPO_VEICULO, type Motorista, type Veiculo } from "../api";
+import { Faixas } from "../Carregamento";
 
 /** Só letras e números, em maiúsculas, até 7 caracteres (ABC1234 ou ABC1D23). */
 export const digitarPlaca = (texto: string) => texto.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
@@ -79,6 +80,7 @@ export function FormMotorista({ inicial, aoSalvar, aoCancelar, compacto }: Props
       )}
       <div className="acoes">
         <button type="submit" className="btn primario" disabled={enviando}>
+          {enviando && <Faixas />}
           {enviando ? "Salvando…" : inicial ? "Salvar" : "Cadastrar motorista"}
         </button>
         <button type="button" className="btn" onClick={aoCancelar}>
@@ -148,6 +150,7 @@ export function FormVeiculo({ inicial, aoSalvar, aoCancelar, compacto, tipoFixo 
       )}
       <div className="acoes">
         <button type="submit" className="btn primario" disabled={enviando}>
+          {enviando && <Faixas />}
           {enviando ? "Salvando…" : inicial ? "Salvar" : "Cadastrar placa"}
         </button>
         <button type="button" className="btn" onClick={aoCancelar}>

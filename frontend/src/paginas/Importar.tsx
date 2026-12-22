@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { api, fmt, type Importacao } from "../api";
 import { Cabecalho, Erro } from "../componentes";
+import { Faixas } from "../Carregamento";
 import type { Navegar } from "../App";
 
 export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; aposMudanca: () => void }) {
@@ -80,6 +81,7 @@ export default function Importar({ navegar, aposMudanca }: { navegar: Navegar; a
         <h2>Arraste os XMLs ou um .zip para cá</h2>
         <p>Pastas compactadas com subpastas e zip dentro de zip funcionam. Arquivos já importados são ignorados, então pode reenviar o mês inteiro sem duplicar.</p>
         <button ref={escolher} className="btn primario" disabled={ocupado} onClick={() => input.current?.click()}>
+          {ocupado && <Faixas />}
           {ocupado ? "Processando…" : "Escolher arquivos"}
         </button>
         <p className="mudo" role="status">
