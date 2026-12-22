@@ -123,7 +123,7 @@ function TabelaRecolhivel({
           onClick={alternar}
         >
           {aberta ? "Mostrar menos" : `Mostrar mais ${linhas - VISIVEIS} CT-e`}
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <svg width="0.9333rem" height="0.9333rem" viewBox="0 0 16 16" aria-hidden="true">
             <path
               d="m4 6 4 4 4-4"
               fill="none"

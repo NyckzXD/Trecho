@@ -23,7 +23,7 @@ function Simbolo() {
 /** Decorativo: o texto ao lado ("Entrando…", "Processando…") é quem informa o leitor de tela. */
 export function Faixas({ altura = 16 }: { altura?: number }) {
   return (
-    <svg className="faixas" viewBox="0 10 186 140" height={altura} width={(altura * 186) / 140} aria-hidden="true" focusable="false">
+    <svg className="faixas" viewBox="0 10 186 140" height={`${altura / 15}rem`} width={`${(altura * 186) / 140 / 15}rem`} aria-hidden="true" focusable="false">
       <Simbolo />
     </svg>
   );
@@ -93,12 +93,12 @@ export function Carregando() {
   );
 }
 
-/** Mantém os dados antigos esmaecidos, com a logo por cima, enquanto os novos não chegam. */
-export function Recarregavel({ ativo, children }: { ativo: boolean; children: ReactNode }) {
+/** Mantém os dados antigos esmaecidos, com a logo por cima (uma por página: `semLogo` nos demais blocos), enquanto os novos não chegam. */
+export function Recarregavel({ ativo, semLogo, children }: { ativo: boolean; semLogo?: boolean; children: ReactNode }) {
   return (
     <div className={ativo ? "recarregavel ativo" : "recarregavel"} aria-busy={ativo || undefined}>
       <div className="recarregavel-conteudo">{children}</div>
-      {ativo && <Carregando />}
+      {ativo && !semLogo && <Carregando />}
     </div>
   );
 }

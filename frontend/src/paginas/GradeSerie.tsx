@@ -11,8 +11,6 @@ const DIMENSOES: { id: Dimensao; rotulo: string; plural: string }[] = [
   { id: "rota", rotulo: "Rota", plural: "rotas" },
 ];
 
-const ALTURA = 76;
-
 type GrupoSerie = Serie["grupos"][number];
 
 /** Um minigráfico: colunas (ou linha, com muitos dias) de um grupo, na escala comum a todos. */
@@ -27,13 +25,14 @@ function Mini({ g, periodos, escala, medida, topo, nomeOutros, geracao, onFiltra
   onFiltrarGrupo?: () => void;
   onFiltrarPeriodo?: (periodo: string) => void;
 }) {
-  const { ref, largura } = useLargura();
+  const { ref, largura, k } = useLargura();
+  const ALTURA = 76 * k; // o mesmo de .mini-area
   const [foco, setFoco] = useState<number | null>(null);
   const [viaTeclado, setViaTeclado] = useState(false);
   const n = periodos.length;
   const valores = g.valores.map((v) => v[medida]);
   const banda = n ? largura / n : largura;
-  const larguraCol = Math.max(1.5, Math.min(14, banda * 0.62));
+  const larguraCol = Math.max(1.5, Math.min(14 * k, banda * 0.62));
   const y = (v: number) => 4 + (ALTURA - 4) * (1 - v / topo);
   const cx = (i: number) => banda * (i + 0.5);
   const emLinha = escala === "dia" && n > 31;

@@ -36,18 +36,27 @@ export function rotuloX(chave: string, escala: Escala) {
   return `${d}/${m}`;
 }
 
-/** Largura do elemento, acompanhando redimensionamentos. O ref é uma função porque o elemento só aparece quando há dados. */
+/**
+ * Tamanho do elemento, acompanhando redimensionamentos. `k` é a escala da interface (1 com a fonte-base de 15px, ver :root
+ * em styles.css): multiplica margens e espessuras do SVG, para o gráfico crescer junto com o texto. O ref é uma função porque o elemento só aparece quando há dados.
+ */
 export function useLargura() {
-  const [largura, setLargura] = useState(0);
+  const [tamanho, setTamanho] = useState({ largura: 0, altura: 0, k: 1 });
   const obs = useRef<ResizeObserver | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => {
     obs.current?.disconnect();
     obs.current = null;
     if (!el) return;
-    obs.current = new ResizeObserver(([e]) => setLargura(Math.floor(e.contentRect.width)));
+    obs.current = new ResizeObserver(([e]) =>
+      setTamanho({
+        largura: Math.floor(e.contentRect.width),
+        altura: Math.floor(e.contentRect.height),
+        k: parseFloat(getComputedStyle(document.documentElement).fontSize) / 15,
+      }),
+    );
     obs.current.observe(el);
   }, []);
-  return { ref, largura };
+  return { ref, ...tamanho };
 }
 
 /** Coluna com o topo arredondado (4px) e a base reta. */

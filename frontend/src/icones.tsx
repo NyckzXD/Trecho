@@ -1,8 +1,8 @@
 /** Ícones de linha (16×16, cor do texto), decorativos: quem lê a tela ouve só o texto ao lado. */
 
 const props = {
-  width: 16,
-  height: 16,
+  width: "1.0667rem", // 16px na fonte-base de 15px; acompanha a escala da interface
+  height: "1.0667rem",
   viewBox: "0 0 16 16",
   fill: "none",
   stroke: "currentColor",

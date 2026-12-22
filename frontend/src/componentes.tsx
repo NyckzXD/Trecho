@@ -72,7 +72,7 @@ export function Paginacao({ total, inicio, limite, onChange }: { total: number; 
 
 function IconeBaixar() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="1.0667rem" height="1.0667rem" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 2v8m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

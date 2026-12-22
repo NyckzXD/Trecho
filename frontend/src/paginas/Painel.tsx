@@ -146,58 +146,63 @@ export default function Painel({
 
   return (
     <>
-      <Cabecalho
-        titulo="Visão geral"
-        sub={
-          r?.periodo.inicio
-            ? `CT-e emitidos de ${fmt.data(r.periodo.inicio)} a ${fmt.data(r.periodo.fim)}`
-            : "Nenhum CT-e no filtro"
-        }
-        acoes={
-          <BotaoExportar href={api.urlExcel(filtros)}>
-            Exportar Excel
-          </BotaoExportar>
-        }
-      />
-      {barra}
-      <Erro msg={erro} onTentar={recarregar} />
-      <Recarregavel ativo={carregando}>
-        {r && (
-          <>
-            <section className="kpis">
-              <Kpi
-                destaque
-                rotulo="Faturamento"
-                valor={fmt.moeda(r.faturamento)}
-                detalhe={`${fmt.numero(r.ctes)} CT-e válidos`}
-              />
-              <Kpi
-                rotulo="Viagens"
-                valor={fmt.numero(r.viagens)}
-                detalhe={`média ${fmt.moeda(r.media_por_viagem)}`}
-              />
-              <Kpi
-                rotulo="Ticket médio por CT-e"
-                valor={fmt.moeda(r.ticket_medio_cte)}
-              />
-              <Kpi
-                rotulo="Peso transportado"
-                valor={fmt.ton(r.peso_kg)}
-                detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`}
-              />
-              <Kpi
-                rotulo="Frota e equipe"
-                valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`}
-                detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`}
-              />
-            </section>
-          </>
-        )}
-        <GraficoTempo
-          filtros={filtros}
-          setFiltros={setFiltros}
-          escalaInicial={escalaPara(r?.periodo)}
+      {/* a primeira tela: filtros, indicadores e evolução ocupam a janela inteira; o resto vem ao rolar */}
+      <div className="primeira-tela">
+        <Cabecalho
+          titulo="Visão geral"
+          sub={
+            r?.periodo.inicio
+              ? `CT-e emitidos de ${fmt.data(r.periodo.inicio)} a ${fmt.data(r.periodo.fim)}`
+              : "Nenhum CT-e no filtro"
+          }
+          acoes={
+            <BotaoExportar href={api.urlExcel(filtros)}>
+              Exportar Excel
+            </BotaoExportar>
+          }
         />
+        {barra}
+        <Erro msg={erro} onTentar={recarregar} />
+        <Recarregavel ativo={carregando}>
+          {r && (
+            <>
+              <section className="kpis">
+                <Kpi
+                  destaque
+                  rotulo="Faturamento"
+                  valor={fmt.moeda(r.faturamento)}
+                  detalhe={`${fmt.numero(r.ctes)} CT-e válidos`}
+                />
+                <Kpi
+                  rotulo="Viagens"
+                  valor={fmt.numero(r.viagens)}
+                  detalhe={`média ${fmt.moeda(r.media_por_viagem)}`}
+                />
+                <Kpi
+                  rotulo="Ticket médio por CT-e"
+                  valor={fmt.moeda(r.ticket_medio_cte)}
+                />
+                <Kpi
+                  rotulo="Peso transportado"
+                  valor={fmt.ton(r.peso_kg)}
+                  detalhe={`${fmt.moeda(r.frete_por_tonelada)} por tonelada`}
+                />
+                <Kpi
+                  rotulo="Frota e equipe"
+                  valor={`${r.placas} ${r.placas === 1 ? "placa" : "placas"}`}
+                  detalhe={`${r.motoristas} ${r.motoristas === 1 ? "motorista" : "motoristas"} · ${r.clientes} ${r.clientes === 1 ? "cliente" : "clientes"}`}
+                />
+              </section>
+            </>
+          )}
+          <GraficoTempo
+            filtros={filtros}
+            setFiltros={setFiltros}
+            escalaInicial={escalaPara(r?.periodo)}
+          />
+        </Recarregavel>
+      </div>
+      <Recarregavel ativo={carregando} semLogo>
         <GradeSerie
           filtros={filtros}
           setFiltros={setFiltros}
