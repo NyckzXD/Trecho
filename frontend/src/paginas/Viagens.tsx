@@ -180,9 +180,10 @@ function FormAtribuicao({
   const [enviando, setEnviando] = useState(false);
 
   // só os ativos, mais o que já está atribuído (mesmo que tenha sido desativado depois)
-  const placas = (veiculos.dados ?? []).filter(
-    (x) => x.ativo || x.id.toString() === veiculoId,
-  );
+  // tração primeiro, reboques no fim (a API já manda em ordem de placa)
+  const placas = (veiculos.dados ?? [])
+    .filter((x) => x.ativo || x.id.toString() === veiculoId)
+    .sort((a, b) => Number(a.tipo === "reboque") - Number(b.tipo === "reboque"));
   const pessoas = (motoristas.dados ?? []).filter(
     (x) => x.ativo || x.id.toString() === motoristaId,
   );
@@ -223,19 +224,19 @@ function FormAtribuicao({
       />
       <label className="campo">
         Placa (tração)
+        {/* só as placas cadastradas; o marcador vazio não aparece na lista aberta */}
         <select
           value={veiculoId}
           onChange={(e) => setVeiculoId(e.target.value)}
-          disabled={carregando}
+          disabled={carregando || placas.length === 0}
         >
-          <option value="">O do XML: {v.xml.placa ?? "sem placa"}</option>
+          <option value="" disabled hidden>
+            {placas.length === 0 ? "Nenhuma placa cadastrada" : "Selecione a placa"}
+          </option>
           {(["tracao", "reboque"] as const).map((tipo) => {
             const doTipo = placas.filter((x) => x.tipo === tipo);
             return doTipo.length === 0 ? null : (
-              <optgroup
-                key={tipo}
-                label={tipo === "tracao" ? "Tração" : "Reboques"}
-              >
+              <optgroup key={tipo} label={tipo === "tracao" ? "Tração" : "Reboques"}>
                 {doTipo.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.placa}
@@ -248,6 +249,11 @@ function FormAtribuicao({
           })}
         </select>
       </label>
+      {veiculoId && (
+        <button type="button" className="link alinhado" onClick={() => setVeiculoId("")}>
+          Não atribuir placa
+        </button>
+      )}
       {novo === "placa" ? (
         <div className="cadastro-rapido">
           <FormVeiculo
@@ -275,20 +281,29 @@ function FormAtribuicao({
         <select
           value={motoristaId}
           onChange={(e) => setMotoristaId(e.target.value)}
-          disabled={carregando}
+          disabled={carregando || pessoas.length === 0}
         >
-          <option value="">
-            O do XML: {v.xml.motorista_nome ?? "sem motorista"}
+          <option value="" disabled hidden>
+            {pessoas.length === 0 ? "Nenhum motorista cadastrado" : "Selecione o motorista"}
           </option>
-          {pessoas.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.nome}
-              {x.cpf ? ` · ${fmt.cpf(x.cpf)}` : ""}
-              {x.ativo ? "" : " (desativado)"}
-            </option>
-          ))}
+          {pessoas.length > 0 && (
+            <optgroup label="Motoristas">
+              {pessoas.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.nome}
+                  {x.cpf ? ` · ${fmt.cpf(x.cpf)}` : ""}
+                  {x.ativo ? "" : " (desativado)"}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
+      {motoristaId && (
+        <button type="button" className="link alinhado" onClick={() => setMotoristaId("")}>
+          Não atribuir motorista
+        </button>
+      )}
       {novo === "motorista" ? (
         <div className="cadastro-rapido">
           <FormMotorista
@@ -406,9 +421,7 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
             </span>
           )}
         </p>
-      ) : (
-
-      )}
+      ) : null}
       <Erro msg={erro} />
       <div className="acoes">
         <button
