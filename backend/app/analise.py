@@ -8,6 +8,7 @@ from sqlalchemy import String, cast, distinct, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from .models import Cte, Mdfe
+from .vinculo import atribuicoes
 
 SEM_VALOR = "(não informado)"
 NAO_IDENTIFICADO = {"placa": "Placa não identificada", "motorista": "Motorista não identificado"}
@@ -291,7 +292,8 @@ def _viagens_mdfe(db: Session, f: Filtros, situacao: str | None, busca: str | No
             "emissao": m.emissao.isoformat() if m.emissao else None,
             "inicio_viagem": m.inicio_viagem.isoformat() if m.inicio_viagem else None,
             "placa": m.placa_viagem or m.placa, "placa_xml": m.placa, "atribuicao_manual": bool(m.origem_manual),
-            "reboques": m.reboques or [], "motorista_nome": m.motorista_nome,
+            "reboques": m.reboques_viagem if m.reboques_viagem is not None else (m.reboques or []),
+            "reboques_xml": m.reboques or [], "motorista_nome": m.motorista_nome,
             "motorista_cpf": m.motorista_cpf, "condutores": m.condutores or [], "rota": _rota_mdfe(m),
             "uf_inicio": m.uf_inicio, "uf_fim": m.uf_fim, "ufs_percurso": m.ufs_percurso or [],
             "municipios_carregamento": m.municipios_carregamento or [], "municipios_descarga": m.municipios_descarga or [],
@@ -321,6 +323,7 @@ def _viagens_romaneio(db: Session, f: Filtros, busca: str | None, romaneio: str 
     elif busca:
         t = f"%{busca.strip()}%"
         q = q.where(or_(Cte.romaneio.ilike(t), Cte.placa.ilike(t), Cte.motorista_nome.ilike(t)))
+    reboques_man = {ref: rebs for (tipo, ref), (_, rebs, _) in atribuicoes(db).items() if tipo == "romaneio"}
     grupos: dict[str, list[Cte]] = {}
     for c in db.scalars(q):
         grupos.setdefault(c.romaneio, []).append(c)
@@ -336,8 +339,9 @@ def _viagens_romaneio(db: Session, f: Filtros, busca: str | None, romaneio: str 
             "emissao": min(datas).isoformat() if datas else None, "inicio_viagem": None,
             "ultima_emissao": max(datas).isoformat() if datas else None,
             "placa": unico("placa"), "placa_xml": unico("placa_xml"),
-            "atribuicao_manual": any(c.origem_veiculo == "manual" for c in cs),
-            "reboques": [], "motorista_nome": unico("motorista_nome"), "motorista_cpf": None,
+            "atribuicao_manual": any(c.origem_veiculo == "manual" for c in cs) or bool(reboques_man.get(rom)),
+            "reboques": reboques_man.get(rom, []), "reboques_xml": [],
+            "motorista_nome": unico("motorista_nome"), "motorista_cpf": None,
             "condutores": [], "rota": _rota_grupo([c.rota for c in cs]),
             "uf_inicio": unico("uf_inicio"), "uf_fim": unico("uf_fim"), "ufs_percurso": [],
             "municipios_carregamento": [], "municipios_descarga": [],

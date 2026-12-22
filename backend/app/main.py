@@ -334,7 +334,7 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
         q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == ref[1:]).order_by(Cte.emissao, Cte.id)
         cs = list(db.scalars(q))
         nomes = {c.motorista_nome_xml for c in cs if c.motorista_nome_xml}
-        xml = {"placa": linha["placa_xml"], "motorista_nome": nomes.pop() if len(nomes) == 1 else None, "motorista_cpf": None}
+        xml = {"placa": linha["placa_xml"], "reboques": [], "motorista_nome": nomes.pop() if len(nomes) == 1 else None, "motorista_cpf": None}
         return {**linha, "lista_ctes": [analise.cte_json(c) for c in cs], "ctes_nao_importados": [],
                 "atribuicao": atribuicao_json(db, "romaneio", ref[1:]), "xml": xml}
     try:
@@ -348,7 +348,7 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
     lista = [analise.cte_json(c) for c in db.scalars(analise.ctes(db, Filtros(), situacao=None, mdfe_id=mdfe_id))]
     importados = {c["chave"] for c in lista}
     condutor = condutor_do_xml(db, m)
-    xml = {"placa": m.placa, "motorista_nome": condutor.get("nome"), "motorista_cpf": condutor.get("cpf")}
+    xml = {"placa": m.placa, "reboques": m.reboques or [], "motorista_nome": condutor.get("nome"), "motorista_cpf": condutor.get("cpf")}
     return {**linha, "lista_ctes": lista, "ctes_nao_importados": [k for k in (m.chaves_cte or []) if k not in importados],
             "atribuicao": atribuicao_json(db, "mdfe", m.chave), "xml": xml}
 

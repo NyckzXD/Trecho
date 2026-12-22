@@ -35,6 +35,8 @@ interface PropsForm<T> {
   aoCancelar: () => void;
   /** Versão curta, dentro de outro formulário (detalhe da viagem): sem o campo "ativo". */
   compacto?: boolean;
+  /** Tipo de placa já decidido por quem abriu (só no FormVeiculo compacto). */
+  tipoFixo?: Veiculo["tipo"];
 }
 
 export function FormMotorista({ inicial, aoSalvar, aoCancelar, compacto }: PropsForm<Motorista>) {
@@ -87,10 +89,10 @@ export function FormMotorista({ inicial, aoSalvar, aoCancelar, compacto }: Props
   );
 }
 
-export function FormVeiculo({ inicial, aoSalvar, aoCancelar, compacto }: PropsForm<Veiculo>) {
+export function FormVeiculo({ inicial, aoSalvar, aoCancelar, compacto, tipoFixo }: PropsForm<Veiculo>) {
   const id = useId();
   const [placa, setPlaca] = useState(inicial?.placa ?? "");
-  const [tipo, setTipo] = useState<Veiculo["tipo"]>(inicial?.tipo ?? "tracao");
+  const [tipo, setTipo] = useState<Veiculo["tipo"]>(inicial?.tipo ?? tipoFixo ?? "tracao");
   const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
   const dados = { placa, tipo, descricao: descricao || null, ativo };

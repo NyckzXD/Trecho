@@ -75,7 +75,8 @@ export interface Viagem {
   placa: string | null;
   placa_xml: string | null;
   atribuicao_manual: boolean; // placa e/ou motorista escolhidos à mão (tela da viagem)
-  reboques: string[];
+  reboques: string[]; // os que valem (atribuídos à mão, senão os do MDF-e)
+  reboques_xml: string[];
   motorista_nome: string | null;
   motorista_cpf: string | null;
   condutores: { nome: string | null; cpf: string | null }[];
@@ -156,7 +157,8 @@ export interface Veiculo {
 }
 
 export interface Atribuicao {
-  veiculo: Veiculo | null;
+  veiculo: Veiculo | null; // tração
+  reboques: Veiculo[];
   motorista: Motorista | null;
   observacao: string | null;
   atualizado_em: string | null;
@@ -164,7 +166,7 @@ export interface Atribuicao {
 
 export type MotoristaEntrada = { nome: string; cpf: string | null; ativo: boolean };
 export type VeiculoEntrada = { placa: string; tipo: Veiculo["tipo"]; descricao: string | null; ativo: boolean };
-export type AtribuicaoEntrada = { veiculo_id: number | null; motorista_id: number | null; observacao: string | null };
+export type AtribuicaoEntrada = { veiculo_id: number | null; reboque_ids: number[]; motorista_id: number | null; observacao: string | null };
 
 export interface Importacao {
   id: number;

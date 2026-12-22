@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api")
 
 RE_PLACA = re.compile(r"[A-Z]{3}\d[A-Z0-9]\d{2}")  # antiga (ABC1234) e Mercosul (ABC1D23)
 TIPOS_VEICULO = {"tracao", "reboque"}
+MAX_REBOQUES = 4  # bitrem, rodotrem e afins
 
 
 def _nome_chave(nome: str) -> str:
@@ -63,6 +64,15 @@ class MotoristaEntrada(BaseModel):
 
 def _uso(db: Session, coluna) -> dict[int, int]:
     return dict(db.execute(select(coluna, func.count()).where(coluna.is_not(None)).group_by(coluna)).all())
+
+
+def _uso_veiculos(db: Session) -> dict[int, int]:
+    """Em quantas viagens cada placa está atribuída, como tração ou como reboque."""
+    uso = _uso(db, Atribuicao.veiculo_id)
+    for ids in db.scalars(select(Atribuicao.reboque_ids)):
+        for i in set(ids or []):
+            uso[i] = uso.get(i, 0) + 1
+    return uso
 
 
 def motorista_json(m: Motorista, viagens: int = 0) -> dict:
@@ -149,7 +159,7 @@ def _validar_veiculo(db: Session, dados: VeiculoEntrada, ignorar_id: int | None 
 
 @router.get("/veiculos")
 def listar_veiculos(db: Session = Depends(get_db)):
-    uso = _uso(db, Atribuicao.veiculo_id)
+    uso = _uso_veiculos(db)
     return [veiculo_json(v, uso.get(v.id, 0)) for v in db.scalars(select(Veiculo).order_by(Veiculo.placa))]
 
 
@@ -167,11 +177,15 @@ def editar_veiculo(veiculo_id: int, dados: VeiculoEntrada, db: Session = Depends
     v = db.get(Veiculo, veiculo_id)
     if not v:
         raise HTTPException(404, "Placa não encontrada.")
-    v.placa, v.tipo, v.descricao = _validar_veiculo(db, dados, ignorar_id=v.id)
+    placa, tipo, descricao = _validar_veiculo(db, dados, ignorar_id=v.id)
+    if tipo != v.tipo and _uso_veiculos(db).get(v.id):
+        raise HTTPException(409, "Esta placa está atribuída a viagens: não dá para trocar entre tração e reboque. "
+                                 "Remova as atribuições antes.")
+    v.placa, v.tipo, v.descricao = placa, tipo, descricao
     v.ativo = dados.ativo
     db.commit()
     vincular(db)
-    return veiculo_json(v, _uso(db, Atribuicao.veiculo_id).get(v.id, 0))
+    return veiculo_json(v, _uso_veiculos(db).get(v.id, 0))
 
 
 @router.delete("/veiculos/{veiculo_id}")
@@ -179,7 +193,7 @@ def excluir_veiculo(veiculo_id: int, db: Session = Depends(get_db)):
     v = db.get(Veiculo, veiculo_id)
     if not v:
         raise HTTPException(404, "Placa não encontrada.")
-    n = _uso(db, Atribuicao.veiculo_id).get(v.id, 0)
+    n = _uso_veiculos(db).get(v.id, 0)
     if n:
         raise HTTPException(409, f"Esta placa está atribuída a {n} viagem(ns). Desative-a em vez de excluir, "
                                  "ou remova as atribuições antes.")
@@ -262,15 +276,18 @@ def atribuicao_json(db: Session, tipo: str, referencia: str) -> dict | None:
         return None
     v = db.get(Veiculo, a.veiculo_id) if a.veiculo_id else None
     m = db.get(Motorista, a.motorista_id) if a.motorista_id else None
+    reboques = [r for r in (db.get(Veiculo, i) for i in a.reboque_ids or []) if r]
     return {
-        "veiculo": veiculo_json(v) if v else None, "motorista": motorista_json(m) if m else None,
+        "veiculo": veiculo_json(v) if v else None, "reboques": [veiculo_json(r) for r in reboques],
+        "motorista": motorista_json(m) if m else None,
         "observacao": a.observacao,
         "atualizado_em": a.atualizado_em.isoformat() if a.atualizado_em else None,
     }
 
 
 class AtribuicaoEntrada(BaseModel):
-    veiculo_id: int | None = None
+    veiculo_id: int | None = None  # tração
+    reboque_ids: list[int] = []
     motorista_id: int | None = None
     observacao: str | None = None
 
@@ -278,22 +295,37 @@ class AtribuicaoEntrada(BaseModel):
 @router.put("/viagens/{ref}/atribuicao")
 def atribuir(ref: str, dados: AtribuicaoEntrada, db: Session = Depends(get_db)):
     tipo, referencia = referencia_da_viagem(db, ref)
-    if dados.veiculo_id is None and dados.motorista_id is None:
+    if dados.veiculo_id is None and not dados.reboque_ids and dados.motorista_id is None:
         raise HTTPException(400, "Escolha uma placa, um motorista ou os dois.")
+    if len(dados.reboque_ids) != len(set(dados.reboque_ids)):
+        raise HTTPException(400, "O mesmo reboque foi escolhido duas vezes.")
+    if len(dados.reboque_ids) > MAX_REBOQUES:
+        raise HTTPException(400, f"No máximo {MAX_REBOQUES} reboques por viagem.")
     a = db.scalar(select(Atribuicao).where(Atribuicao.tipo == tipo, Atribuicao.referencia == referencia))
-    for campo, modelo, rotulo in (("veiculo_id", Veiculo, "Placa"), ("motorista_id", Motorista, "Motorista")):
-        novo = getattr(dados, campo)
-        if novo is None:
-            continue
+    ja_tinha = {a.veiculo_id, a.motorista_id, *(a.reboque_ids or [])} if a else set()
+
+    def conferir(modelo, novo: int, rotulo: str):
         obj = db.get(modelo, novo)
         if not obj:
             raise HTTPException(400, f"{rotulo} não encontrado(a) no cadastro.")
-        if not obj.ativo and (a is None or getattr(a, campo) != novo):
-            raise HTTPException(400, f"{rotulo} desativado(a) no cadastro. Ative antes de atribuir.")
+        if not obj.ativo and novo not in ja_tinha:
+            nome = getattr(obj, "placa", None) or getattr(obj, "nome", "")
+            raise HTTPException(400, f"{rotulo} {nome} está desativado(a) no cadastro. Ative antes de atribuir.")
+        return obj
+
+    if dados.veiculo_id is not None and conferir(Veiculo, dados.veiculo_id, "Placa").tipo != "tracao":
+        raise HTTPException(400, "A placa de tração precisa estar cadastrada como tração (cavalo/caminhão).")
+    for i in dados.reboque_ids:
+        r = conferir(Veiculo, i, "Reboque")
+        if r.tipo != "reboque":
+            raise HTTPException(400, f"A placa {r.placa} está cadastrada como tração; só reboques entram como reboque.")
+    if dados.motorista_id is not None:
+        conferir(Motorista, dados.motorista_id, "Motorista")
     if a is None:
         a = Atribuicao(tipo=tipo, referencia=referencia)
         db.add(a)
     a.veiculo_id, a.motorista_id = dados.veiculo_id, dados.motorista_id
+    a.reboque_ids = list(dados.reboque_ids)
     a.observacao = " ".join((dados.observacao or "").split())[:255] or None
     db.commit()
     vincular(db)

@@ -61,6 +61,7 @@ class Mdfe(Base):
     motorista_nome: Mapped[str | None] = mapped_column(String(255))
     motorista_cpf: Mapped[str | None] = mapped_column(String(11))
     placa_viagem: Mapped[str | None] = mapped_column(String(10), index=True)  # a que vale: a atribuída ou a do XML
+    reboques_viagem: Mapped[list | None] = mapped_column(JSON)  # idem para os reboques (None: ainda não revinculado)
     origem_manual: Mapped[bool] = mapped_column(Boolean, default=False)  # placa/motorista atribuídos à mão
 
 
@@ -168,7 +169,7 @@ class Veiculo(Base):
 
 
 class Atribuicao(Base):
-    """Placa e/ou motorista escolhidos à mão para uma viagem. Vale mais que o MDF-e e que o CT-e.
+    """Conjunto (uma tração e os reboques) e/ou motorista escolhidos à mão para uma viagem. Vale mais que o MDF-e e o CT-e.
 
     A viagem é identificada pela chave de acesso do MDF-e (tipo "mdfe") ou pelo número do romaneio (tipo "romaneio"),
     e não pelo id, para a atribuição sobreviver a excluir e importar de novo os mesmos XMLs.
@@ -180,7 +181,8 @@ class Atribuicao(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio
     referencia: Mapped[str] = mapped_column(String(60))
-    veiculo_id: Mapped[int | None] = mapped_column(ForeignKey("veiculos.id", ondelete="RESTRICT"), index=True)
+    veiculo_id: Mapped[int | None] = mapped_column(ForeignKey("veiculos.id", ondelete="RESTRICT"), index=True)  # tração
+    reboque_ids: Mapped[list | None] = mapped_column(JSON, default=list)  # ids de Veiculo tipo reboque, na ordem
     motorista_id: Mapped[int | None] = mapped_column(ForeignKey("motoristas.id", ondelete="RESTRICT"), index=True)
     observacao: Mapped[str | None] = mapped_column(String(255))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

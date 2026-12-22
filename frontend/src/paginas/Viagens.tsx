@@ -20,12 +20,7 @@ import {
   useCarregar,
   Vazio,
 } from "../componentes";
-import {
-  IconeCaminhao,
-  IconeCarreta,
-  IconePessoa,
-  IconeVeiculo,
-} from "../icones";
+import { IconeCaminhao, IconeCarreta, IconePessoa } from "../icones";
 import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
 
 const LIMITE = 50;
@@ -144,6 +139,8 @@ function TabelaRecolhivel({
   );
 }
 
+const MAX_REBOQUES = 4; // o servidor recusa mais que isso
+
 const nomeViagem = (v: Viagem) =>
   v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`;
 
@@ -171,25 +168,48 @@ function FormAtribuicao({
   const [veiculoId, setVeiculoId] = useState(
     v.atribuicao?.veiculo?.id.toString() ?? "",
   );
+  // uma linha por reboque, na ordem do conjunto ("" = linha ainda sem placa escolhida)
+  const [reboques, setReboques] = useState<string[]>(
+    v.atribuicao?.reboques.map((r) => r.id.toString()) ?? [],
+  );
   const [motoristaId, setMotoristaId] = useState(
     v.atribuicao?.motorista?.id.toString() ?? "",
   );
   const [observacao, setObservacao] = useState(v.atribuicao?.observacao ?? "");
-  const [novo, setNovo] = useState<"placa" | "motorista" | null>(null);
+  const [novo, setNovo] = useState<"tracao" | "reboque" | "motorista" | null>(
+    null,
+  );
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // só os ativos, mais o que já está atribuído (mesmo que tenha sido desativado depois)
-  // tração primeiro, reboques no fim (a API já manda em ordem de placa)
-  const placas = (veiculos.dados ?? [])
-    .filter((x) => x.ativo || x.id.toString() === veiculoId)
-    .sort((a, b) => Number(a.tipo === "reboque") - Number(b.tipo === "reboque"));
-  const pessoas = (motoristas.dados ?? []).filter(
-    (x) => x.ativo || x.id.toString() === motoristaId,
+  // só os ativos, mais o que já está escolhido (mesmo que tenha sido desativado depois)
+  const visivel = (x: { id: number; ativo: boolean }, escolhidos: string[]) =>
+    x.ativo || escolhidos.includes(x.id.toString());
+  const tracoes = (veiculos.dados ?? []).filter(
+    (x) => x.tipo === "tracao" && visivel(x, [veiculoId]),
+  );
+  const carretas = (veiculos.dados ?? []).filter(
+    (x) => x.tipo === "reboque" && visivel(x, reboques),
+  );
+  const pessoas = (motoristas.dados ?? []).filter((x) =>
+    visivel(x, [motoristaId]),
   );
 
+  const trocarReboque = (i: number, id: string) =>
+    setReboques((rs) => rs.map((r, k) => (k === i ? id : r)));
+  const tirarReboque = (i: number) =>
+    setReboques((rs) => rs.filter((_, k) => k !== i));
+  const incluirReboque = (id: string) =>
+    setReboques((rs) => {
+      const vazia = rs.indexOf("");
+      return vazia >= 0
+        ? rs.map((r, k) => (k === vazia ? id : r))
+        : [...rs, id];
+    });
+
   const salvar = async () => {
-    if (!veiculoId && !motoristaId) {
+    const reboqueIds = reboques.filter(Boolean).map(Number);
+    if (!veiculoId && reboqueIds.length === 0 && !motoristaId) {
       setErro(
         "Escolha uma placa, um motorista ou os dois. Para voltar ao que o XML informa, use Remover atribuição.",
       );
@@ -200,6 +220,7 @@ function FormAtribuicao({
     try {
       await api.atribuir(v.ref, {
         veiculo_id: veiculoId ? Number(veiculoId) : null,
+        reboque_ids: reboqueIds,
         motorista_id: motoristaId ? Number(motoristaId) : null,
         observacao: observacao || null,
       });
@@ -211,53 +232,64 @@ function FormAtribuicao({
     }
   };
 
+  const opcaoPlaca = (x: {
+    id: number;
+    placa: string;
+    descricao: string | null;
+    ativo: boolean;
+  }) => (
+    <option key={x.id} value={x.id}>
+      {x.placa}
+      {x.descricao ? ` · ${x.descricao}` : ""}
+      {x.ativo ? "" : " (desativada)"}
+    </option>
+  );
   const carregando = !veiculos.dados || !motoristas.dados;
   return (
     <div
       className="atribuicao-form"
       role="group"
-      aria-label="Atribuir placa e motorista"
+      aria-label="Atribuir conjunto e motorista"
     >
       <Erro
         msg={veiculos.erro ?? motoristas.erro}
         onTentar={() => (veiculos.recarregar(), motoristas.recarregar())}
       />
+
       <label className="campo">
         Placa (tração)
         {/* só as placas cadastradas; o marcador vazio não aparece na lista aberta */}
         <select
           value={veiculoId}
           onChange={(e) => setVeiculoId(e.target.value)}
-          disabled={carregando || placas.length === 0}
+          disabled={carregando || tracoes.length === 0}
         >
           <option value="" disabled hidden>
-            {placas.length === 0 ? "Nenhuma placa cadastrada" : "Selecione a placa"}
+            {tracoes.length === 0
+              ? "Nenhuma tração cadastrada"
+              : "Selecione a placa"}
           </option>
-          {(["tracao", "reboque"] as const).map((tipo) => {
-            const doTipo = placas.filter((x) => x.tipo === tipo);
-            return doTipo.length === 0 ? null : (
-              <optgroup key={tipo} label={tipo === "tracao" ? "Tração" : "Reboques"}>
-                {doTipo.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.placa}
-                    {x.descricao ? ` · ${x.descricao}` : ""}
-                    {x.ativo ? "" : " (desativada)"}
-                  </option>
-                ))}
-              </optgroup>
-            );
-          })}
+          {tracoes.length > 0 && (
+            <optgroup label="Tração">{tracoes.map(opcaoPlaca)}</optgroup>
+          )}
         </select>
       </label>
-      {veiculoId && (
-        <button type="button" className="link alinhado" onClick={() => setVeiculoId("")}>
-          Não atribuir placa
-        </button>
-      )}
-      {novo === "placa" ? (
+      <div className="links-campo">
+        {veiculoId && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setVeiculoId("")}
+          >
+            Não atribuir tração
+          </button>
+        )}
+      </div>
+      {novo === "tracao" && (
         <div className="cadastro-rapido">
           <FormVeiculo
             compacto
+            tipoFixo="tracao"
             aoSalvar={(x) => (
               setNovo(null),
               veiculos.recarregar(),
@@ -266,15 +298,89 @@ function FormAtribuicao({
             aoCancelar={() => setNovo(null)}
           />
         </div>
-      ) : (
-        <button
-          type="button"
-          className="link alinhado"
-          onClick={() => setNovo("placa")}
-        >
-          + Cadastrar placa nova
-        </button>
       )}
+
+      <fieldset className="reboques-campo">
+        <legend>
+          Reboques{" "}
+          {reboques.length > 0 && (
+            <span className="mudo">({reboques.length})</span>
+          )}
+        </legend>
+        {reboques.map((r, i) => {
+          // cada reboque só pode aparecer uma vez no conjunto
+          const livres = carretas.filter(
+            (x) => x.id.toString() === r || !reboques.includes(x.id.toString()),
+          );
+          return (
+            <div key={i} className="reboque-linha">
+              <span className="reboque-ordem mudo" aria-hidden="true">
+                {i + 1}º
+              </span>
+              <select
+                value={r}
+                onChange={(e) => trocarReboque(i, e.target.value)}
+                disabled={carregando}
+                aria-label={`${i + 1}º reboque`}
+              >
+                <option value="" disabled hidden>
+                  {livres.length === 0
+                    ? "Nenhum reboque disponível"
+                    : "Selecione o reboque"}
+                </option>
+                {livres.length > 0 && (
+                  <optgroup label="Reboques">{livres.map(opcaoPlaca)}</optgroup>
+                )}
+              </select>
+              <button
+                type="button"
+                className="btn-icone pequeno"
+                onClick={() => tirarReboque(i)}
+                aria-label={`Tirar o ${i + 1}º reboque`}
+                title="Tirar este reboque"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          );
+        })}
+        <div className="links-campo">
+          {reboques.length < MAX_REBOQUES && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => setReboques((rs) => [...rs, ""])}
+              disabled={carregando}
+            >
+              + Adicionar reboque
+            </button>
+          )}
+          {novo !== "reboque" &&
+            reboques.filter(Boolean).length < MAX_REBOQUES && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => setNovo("reboque")}
+              >
+                + Cadastrar reboque novo
+              </button>
+            )}
+        </div>
+        {novo === "reboque" && (
+          <div className="cadastro-rapido">
+            <FormVeiculo
+              compacto
+              tipoFixo="reboque"
+              aoSalvar={(x) => (
+                setNovo(null),
+                veiculos.recarregar(),
+                incluirReboque(x.id.toString())
+              )}
+              aoCancelar={() => setNovo(null)}
+            />
+          </div>
+        )}
+      </fieldset>
 
       <label className="campo">
         Motorista
@@ -284,7 +390,9 @@ function FormAtribuicao({
           disabled={carregando || pessoas.length === 0}
         >
           <option value="" disabled hidden>
-            {pessoas.length === 0 ? "Nenhum motorista cadastrado" : "Selecione o motorista"}
+            {pessoas.length === 0
+              ? "Nenhum motorista cadastrado"
+              : "Selecione o motorista"}
           </option>
           {pessoas.length > 0 && (
             <optgroup label="Motoristas">
@@ -299,12 +407,27 @@ function FormAtribuicao({
           )}
         </select>
       </label>
-      {motoristaId && (
-        <button type="button" className="link alinhado" onClick={() => setMotoristaId("")}>
-          Não atribuir motorista
-        </button>
-      )}
-      {novo === "motorista" ? (
+      <div className="links-campo">
+        {motoristaId && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setMotoristaId("")}
+          >
+            Não atribuir motorista
+          </button>
+        )}
+        {novo !== "motorista" && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setNovo("motorista")}
+          >
+            + Cadastrar motorista novo
+          </button>
+        )}
+      </div>
+      {novo === "motorista" && (
         <div className="cadastro-rapido">
           <FormMotorista
             compacto
@@ -316,14 +439,6 @@ function FormAtribuicao({
             aoCancelar={() => setNovo(null)}
           />
         </div>
-      ) : (
-        <button
-          type="button"
-          className="link alinhado"
-          onClick={() => setNovo("motorista")}
-        >
-          + Cadastrar motorista novo
-        </button>
       )}
 
       <label className="campo">
@@ -394,12 +509,24 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
             <>
               {" "}
               ·{" "}
+              <span className="com-icone" title="Tração">
+                <IconeCaminhao />
+                <span className="mono">{a.veiculo.placa}</span>
+              </span>
+            </>
+          )}
+          {a.reboques.length > 0 && (
+            <>
+              {" "}
+              ·{" "}
               <span
                 className="com-icone"
-                title={a.veiculo.tipo === "reboque" ? "Reboque" : "Tração"}
+                title={a.reboques.length === 1 ? "Reboque" : "Reboques"}
               >
-                <IconeVeiculo tipo={a.veiculo.tipo} />
-                <span className="mono">{a.veiculo.placa}</span>
+                <IconeCarreta />
+                <span className="mono">
+                  {a.reboques.map((r) => r.placa).join(", ")}
+                </span>
               </span>
             </>
           )}
@@ -426,7 +553,7 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
       <div className="acoes">
         <button
           type="button"
-          className="btn pequeno"
+          className={a ? "btn pequeno" : "btn primario"}
           onClick={() => setEditando(true)}
         >
           {a ? "Alterar atribuição" : "Atribuir placa/motorista"}
@@ -502,8 +629,9 @@ function DetalheViagem({
                   <span className="mono mudo">{v.reboques.join(", ")}</span>
                 </span>
               )}
-              {v.atribuicao?.veiculo && (
-                <SeloManual titulo="Placa atribuída à mão" />
+              {(v.atribuicao?.veiculo ||
+                (v.atribuicao?.reboques.length ?? 0) > 0) && (
+                <SeloManual titulo="Conjunto atribuído à mão" />
               )}
             </dd>
             <dt>Motorista</dt>

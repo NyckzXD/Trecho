@@ -594,3 +594,15 @@ input[type="text"] {
 .icone { flex: none; color: var(--mudo); }
 .com-icone { display: inline-flex; align-items: center; gap: 0.35rem; vertical-align: -3px; }
 .com-icone.reboques { margin-left: 0.6rem; }
+/* viagem sem atribuição: só o botão, no centro da caixa pontilhada */
+.atribuicao:not(.ativa) { padding: 1rem; }
+.atribuicao:not(.ativa) .acoes { justify-content: center; }
+/* conjunto na atribuição: uma tração e vários reboques */
+.links-campo { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: -0.35rem; }
+.links-campo .link { padding-left: 0; }
+.reboques-campo { border: 0; padding: 0; margin: 0; display: grid; gap: 0.45rem; min-width: 0; }
+.reboques-campo legend { font-size: 0.84rem; font-weight: 550; padding: 0; margin-bottom: 0.3rem; }
+.reboques-campo legend .mudo { font-weight: 450; }
+.reboque-linha { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; }
+.reboque-ordem { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.btn-icone.pequeno { min-width: 32px; min-height: 32px; font-size: 1.3rem; }

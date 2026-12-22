@@ -35,16 +35,18 @@ def _nome_chave(nome: str) -> str:
     return " ".join(texto.split())
 
 
-def _atribuicoes(db: Session) -> dict[tuple[str, str], tuple[str | None, Motorista | None]]:
-    """(tipo, referência) -> (placa atribuída, motorista atribuído)."""
+def atribuicoes(db: Session) -> dict[tuple[str, str], tuple[str | None, list[str], Motorista | None]]:
+    """(tipo, referência) -> (placa de tração atribuída, placas dos reboques atribuídos, motorista atribuído)."""
     veiculos = {v.id: v.placa for v in db.scalars(select(Veiculo))}
     motoristas = {m.id: m for m in db.scalars(select(Motorista))}
-    return {(a.tipo, a.referencia): (veiculos.get(a.veiculo_id), motoristas.get(a.motorista_id))
+    return {(a.tipo, a.referencia): (veiculos.get(a.veiculo_id),
+                                     [veiculos[i] for i in a.reboque_ids or [] if i in veiculos],
+                                     motoristas.get(a.motorista_id))
             for a in db.scalars(select(Atribuicao))}
 
 
 def vincular(db: Session) -> None:
-    manuais = _atribuicoes(db)
+    manuais = atribuicoes(db)
     eventos = [e for e in db.scalars(select(Evento).order_by(Evento.data, Evento.id)) if e.status_sefaz in EVENTO_OK]
     cancelados = {e.chave_documento for e in eventos if e.tipo_evento == CANCELAMENTO}
     encerrados = {e.chave_documento for e in eventos if e.tipo_evento == ENCERRAMENTO}
@@ -65,10 +67,12 @@ def vincular(db: Session) -> None:
         condutor = inclusoes.get(m.chave) or (m.condutores[0] if m.condutores else None)
         m.motorista_nome = (condutor or {}).get("nome")
         m.motorista_cpf = (condutor or {}).get("cpf")
-        m.placa_viagem, m.origem_manual = m.placa, False
-        placa_man, mot_man = manuais.get(("mdfe", m.chave), (None, None))
+        m.placa_viagem, m.reboques_viagem, m.origem_manual = m.placa, list(m.reboques or []), False
+        placa_man, reboques_man, mot_man = manuais.get(("mdfe", m.chave), (None, [], None))
         if placa_man:
             m.placa_viagem, m.origem_manual = placa_man, True
+        if reboques_man:
+            m.reboques_viagem, m.origem_manual = reboques_man, True
         if mot_man:
             m.motorista_nome, m.motorista_cpf, m.origem_manual = mot_man.nome, mot_man.cpf, True
 
@@ -128,9 +132,11 @@ def vincular(db: Session) -> None:
         # viagem: o MDF-e; sem MDF-e, o romaneio da carga (quando o CT-e informa)
         c.viagem_chave = f"M{c.mdfe_id}" if c.mdfe_id else (f"R{c.romaneio}" if c.romaneio else None)
         if c.mdfe_id is None and c.romaneio:
-            placa_man, mot_man = manuais.get(("romaneio", c.romaneio), (None, None))
+            placa_man, reboques_man, mot_man = manuais.get(("romaneio", c.romaneio), (None, [], None))
             if placa_man:
                 c.placa, c.origem_veiculo = placa_man, "manual"
+            if reboques_man:
+                c.origem_veiculo = "manual"
             if mot_man:
                 c.motorista_nome, cpf, c.origem_veiculo = mot_man.nome, mot_man.cpf, "manual"
         if not cpf and c.motorista_nome:

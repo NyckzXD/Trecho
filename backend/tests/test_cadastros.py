@@ -62,7 +62,7 @@ def test_atribuicao_manual_vale_mais_que_o_mdfe(cli):
 
     v = cli.get(f"/api/viagens/{ref}").json()
     assert (v["placa"], v["placa_xml"], v["motorista_nome"], v["atribuicao_manual"]) == ("XYZ9A87", "ABC1D23", "CARLOS DE TESTE", True)
-    assert v["xml"] == {"placa": "ABC1D23", "motorista_nome": MOTORISTAS[0][0], "motorista_cpf": MOTORISTAS[0][1]}
+    assert v["xml"] == {"placa": "ABC1D23", "reboques": ["REB0X00"], "motorista_nome": MOTORISTAS[0][0], "motorista_cpf": MOTORISTAS[0][1]}
     assert {c["placa"] for c in v["lista_ctes"]} == {"XYZ9A87"}
     assert {c["origem_veiculo"] for c in v["lista_ctes"]} == {"manual"}
 
@@ -171,3 +171,55 @@ def test_cadastro_e_de_cada_usuario(usuario_teste):
     _motorista(ana)
     assert beto.get("/api/veiculos").json() == [] and beto.get("/api/motoristas").json() == []
     assert len(ana.get("/api/veiculos").json()) == 1
+
+
+def test_conjunto_com_uma_tracao_e_varios_reboques(cli):
+    _limpar_cadastros(cli)
+    ref = _viagem_mdfe(cli)
+    cavalo = _veiculo(cli, placa="CAV1A11")
+    reb1, reb2 = _veiculo(cli, placa="CAR1B22", tipo="reboque"), _veiculo(cli, placa="CAR2C33", tipo="reboque")
+    r = cli.put(f"/api/viagens/{ref}/atribuicao", json={"veiculo_id": cavalo["id"], "reboque_ids": [reb2["id"], reb1["id"]]})
+    assert r.status_code == 200, r.text
+    assert [x["placa"] for x in r.json()["reboques"]] == ["CAR2C33", "CAR1B22"]  # mantém a ordem escolhida
+
+    v = cli.get(f"/api/viagens/{ref}").json()
+    assert (v["placa"], v["reboques"], v["reboques_xml"]) == ("CAV1A11", ["CAR2C33", "CAR1B22"], ["REB0X00"])
+    assert {c["placa"] for c in v["lista_ctes"]} == {"CAV1A11"}  # as análises seguem pela placa de tração
+    usos = {x["placa"]: x["viagens"] for x in cli.get("/api/veiculos").json()}
+    assert usos == {"CAV1A11": 1, "CAR1B22": 1, "CAR2C33": 1}
+    assert cli.delete(f"/api/veiculos/{reb1['id']}").status_code == 409  # reboque em uso também não sai
+    troca = {"placa": "CAR1B22", "tipo": "tracao"}
+    assert cli.put(f"/api/veiculos/{reb1['id']}", json=troca).status_code == 409  # nem troca de tipo
+
+    # só os reboques: a tração volta a ser a do MDF-e
+    cli.put(f"/api/viagens/{ref}/atribuicao", json={"reboque_ids": [reb1["id"]]})
+    v = cli.get(f"/api/viagens/{ref}").json()
+    assert (v["placa"], v["reboques"], v["atribuicao_manual"]) == ("ABC1D23", ["CAR1B22"], True)
+
+    cli.delete(f"/api/viagens/{ref}/atribuicao")
+    assert cli.get(f"/api/viagens/{ref}").json()["reboques"] == ["REB0X00"]
+
+
+def test_regras_do_conjunto(cli):
+    _limpar_cadastros(cli)
+    ref = _viagem_mdfe(cli)
+    cavalo = _veiculo(cli, placa="CAV1A11")
+    reb = _veiculo(cli, placa="CAR1B22", tipo="reboque")
+    put = lambda corpo: cli.put(f"/api/viagens/{ref}/atribuicao", json=corpo).status_code
+    assert put({"veiculo_id": reb["id"]}) == 400                       # reboque não entra como tração
+    assert put({"reboque_ids": [cavalo["id"]]}) == 400                 # tração não entra como reboque
+    assert put({"reboque_ids": [reb["id"], reb["id"]]}) == 400         # repetido
+    extras = [_veiculo(cli, placa=f"CAR{i}D{i}{i}", tipo="reboque")["id"] for i in range(4)]
+    assert put({"reboque_ids": [reb["id"], *extras]}) == 400           # mais de 4 reboques
+    assert put({"reboque_ids": extras}) == 200
+
+
+def test_reboques_em_romaneio(cli):
+    _limpar_cadastros(cli)
+    rom = {"Romaneio": "5151"}
+    _enviar(cli, {"1.xml": _cte_obs(1, obs_cont=rom, valor="100.00")[1]})
+    reb = _veiculo(cli, placa="CAR1B22", tipo="reboque")
+    assert cli.put("/api/viagens/R5151/atribuicao", json={"reboque_ids": [reb["id"]]}).status_code == 200
+    v = cli.get("/api/viagens/R5151").json()
+    assert (v["reboques"], v["atribuicao_manual"]) == (["CAR1B22"], True)
+    assert next(i for i in cli.get("/api/viagens").json()["itens"] if i["ref"] == "R5151")["reboques"] == ["CAR1B22"]

@@ -88,8 +88,9 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
   placa: ela só aparece se o próprio CT-e informar ou quando o MDF-e for importado (aí o MDF-e passa a valer).
 - Motorista que vem só com o nome é ligado ao CPF quando esse nome já apareceu com CPF (num MDF-e, num CT-e ou no
   cadastro de motoristas).
-- **Atribuição manual**: no detalhe da viagem dá para escolher a placa e/ou o motorista entre os cadastrados em
-  "Motoristas e placas". Ela vale mais que tudo (ordem: manual → MDF-e → CT-e), muda a viagem e todos os CT-e dela e
+- **Atribuição manual**: no detalhe da viagem dá para escolher o conjunto (uma placa de tração e até 4 reboques, na
+  ordem) e/ou o motorista entre os cadastrados em "Motoristas e placas". Só placas cadastradas como tração entram
+  como tração, e só reboques como reboque; as análises por placa seguem pela tração. Ela vale mais que tudo (ordem: manual → MDF-e → CT-e), muda a viagem e todos os CT-e dela e
   entra em todas as análises, filtros e no Excel. Fica guardada pela chave do MDF-e (ou pelo número do romaneio), por
   isso continua valendo ao reimportar ou excluir e importar de novo os mesmos XMLs. O detalhe mostra o que o XML
   informava. "Limpar a base" apaga as atribuições, mas mantém o cadastro.
@@ -136,7 +137,7 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>` ou `R<romaneio>`)                                          |
 | GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído responde 409)                                       |
 | POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
-| PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
+| PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
