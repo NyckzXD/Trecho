@@ -18,14 +18,15 @@ from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
 from . import analise
+from .cadastros import atribuicao_json, router as rotas_cadastros
 from .autenticacao import exigir_login, get_db, router as rotas_autenticacao
 from .analise import DIMENSOES, Filtros
 from .database import migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
-from .models import Cte, Evento, Importacao, Mdfe, XmlArquivo
+from .models import Atribuicao, Cte, Evento, Importacao, Mdfe, XmlArquivo
 from .parsers.xml_fiscal import CteLido, EventoLido, MdfeLido, XmlNaoReconhecido, ler_xml
-from .vinculo import vincular
+from .vinculo import condutor_do_xml, vincular
 
 MAX_ARQUIVO = 200 * 1024 * 1024
 MAX_DESCOMPACTADO = 2 * 1024 * 1024 * 1024
@@ -36,6 +37,7 @@ migrar()
 # exigir_login vale para todas as rotas /api, menos as de login (veja autenticacao.LIVRES)
 app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0", dependencies=[Depends(exigir_login)])
 app.include_router(rotas_autenticacao)
+app.include_router(rotas_cadastros)
 
 
 @app.get("/api/saude")
@@ -272,7 +274,8 @@ def excluir_importacao(imp_id: int, db: Session = Depends(get_db)):
 @app.delete("/api/dados")
 def limpar_base(db: Session = Depends(get_db)):
     db.query(Cte).update({Cte.mdfe_id: None})
-    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo):
+    # o cadastro de motoristas e placas fica; as atribuições eram das viagens que saem junto com os documentos
+    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo, Atribuicao):
         db.execute(delete(modelo))
     db.commit()
     return {"ok": True}
@@ -329,7 +332,11 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
         if not linha:
             raise HTTPException(404, "Viagem não encontrada.")
         q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == ref[1:]).order_by(Cte.emissao, Cte.id)
-        return {**linha, "lista_ctes": [analise.cte_json(c) for c in db.scalars(q)], "ctes_nao_importados": []}
+        cs = list(db.scalars(q))
+        nomes = {c.motorista_nome_xml for c in cs if c.motorista_nome_xml}
+        xml = {"placa": linha["placa_xml"], "reboques": [], "motorista_nome": nomes.pop() if len(nomes) == 1 else None, "motorista_cpf": None}
+        return {**linha, "lista_ctes": [analise.cte_json(c) for c in cs], "ctes_nao_importados": [],
+                "atribuicao": atribuicao_json(db, "romaneio", ref[1:]), "xml": xml}
     try:
         mdfe_id = int(ref.removeprefix("M"))
     except ValueError:
@@ -340,7 +347,10 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
     linha = next(v for v in analise.viagens(db, Filtros(), situacao=None) if v["id"] == mdfe_id)
     lista = [analise.cte_json(c) for c in db.scalars(analise.ctes(db, Filtros(), situacao=None, mdfe_id=mdfe_id))]
     importados = {c["chave"] for c in lista}
-    return {**linha, "lista_ctes": lista, "ctes_nao_importados": [k for k in (m.chaves_cte or []) if k not in importados]}
+    condutor = condutor_do_xml(db, m)
+    xml = {"placa": m.placa, "reboques": m.reboques or [], "motorista_nome": condutor.get("nome"), "motorista_cpf": condutor.get("cpf")}
+    return {**linha, "lista_ctes": lista, "ctes_nao_importados": [k for k in (m.chaves_cte or []) if k not in importados],
+            "atribuicao": atribuicao_json(db, "mdfe", m.chave), "xml": xml}
 
 
 @app.get("/api/ctes")

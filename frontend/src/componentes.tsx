@@ -195,6 +195,8 @@ export function Gaveta({ aberta, onFechar, titulo, children }: { aberta: boolean
     if (aberta && !d.open) {
       anterior.current = document.activeElement as HTMLElement | null;
       d.showModal();
+      // formulários: o campo marcado recebe o foco (o autoFocus do React roda antes de o <dialog> abrir)
+      d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     } else if (!aberta && d.open) {
       d.close();
     }

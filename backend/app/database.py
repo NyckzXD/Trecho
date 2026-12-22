@@ -103,6 +103,10 @@ _COLUNAS_NOVAS = [
     ("ctes", "origem_veiculo", "VARCHAR(10)"),
     ("ctes", "romaneio", "VARCHAR(60)"),
     ("ctes", "viagem_chave", "VARCHAR(64)"),
+    ("mdfes", "placa_viagem", "VARCHAR(10)"),
+    ("mdfes", "origem_manual", "BOOLEAN DEFAULT FALSE"),
+    ("atribuicoes", "reboque_ids", "JSON"),
+    ("mdfes", "reboques_viagem", "JSON"),
 ]
 
 

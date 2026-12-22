@@ -8,6 +8,7 @@ import Viagens from "./paginas/Viagens";
 import Ctes from "./paginas/Ctes";
 import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
+import Cadastros from "./paginas/Cadastros";
 import Entrar from "./paginas/Entrar";
 
 export type { Pagina };
@@ -21,6 +22,7 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
   { id: "resumos", rotulo: "Resumos", filtra: true },
   { id: "viagens", rotulo: "Viagens", filtra: true },
   { id: "ctes", rotulo: "CT-e", filtra: true },
+  { id: "cadastros", rotulo: "Motoristas e placas", filtra: false },
   { id: "importar", rotulo: "Importar XML", filtra: false },
   { id: "historico", rotulo: "Histórico", filtra: false },
 ];
@@ -75,7 +77,9 @@ function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) 
   const [rota, setRota] = useState<Rota>(() => lerRota());
   const { pagina, filtros, dimensao } = rota;
   const [versao, setVersao] = useState(0);
-  const opcoes = useOpcoes(versao);
+  // atualiza só as opções dos filtros (placas e motoristas novos), sem remontar a página aberta
+  const [versaoOpcoes, setVersaoOpcoes] = useState(0);
+  const opcoes = useOpcoes(versao * 10_000 + versaoOpcoes);
 
   useEffect(() => {
     const aoMudar = () => setRota(lerRota());
@@ -108,6 +112,7 @@ function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) 
       dimensao: extra.dimensao ?? dimensao,
     });
   const aposMudanca = () => setVersao((v) => v + 1);
+  const aposAtribuir = () => setVersaoOpcoes((v) => v + 1);
   const filtra = MENU.find((m) => m.id === pagina)?.filtra;
   const temDados = opcoes && opcoes.periodo.inicio;
   const barra =
@@ -155,8 +160,8 @@ function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) 
         </div>
       </nav>
       <main className="conteudo" id="conteudo" tabIndex={-1}>
-        {/* a importação não remonta após importar: os cartões de resultado precisam continuar na tela */}
-        <div key={pagina === "importar" ? pagina : `${pagina}-${versao}`}>
+        {/* importação e cadastros não remontam após mudar algo: os resultados e a aba escolhida continuam na tela */}
+        <div key={pagina === "importar" || pagina === "cadastros" ? pagina : `${pagina}-${versao}`}>
           {pagina === "painel" && (
             <Painel
               barra={barra}
@@ -177,11 +182,12 @@ function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) 
               navegar={navegar}
             />
           )}
-          {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} />}
+          {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} aposAtribuir={aposAtribuir} />}
           {pagina === "ctes" && <Ctes barra={barra} filtros={filtros} />}
           {pagina === "importar" && (
             <Importar navegar={navegar} aposMudanca={aposMudanca} />
           )}
+          {pagina === "cadastros" && <Cadastros aposMudanca={aposAtribuir} />}
           {pagina === "historico" && <Historico aposMudanca={aposMudanca} />}
         </div>
       </main>

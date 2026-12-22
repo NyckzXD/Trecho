@@ -86,7 +86,14 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 - **Viagem** = o MDF-e. CT-e sem MDF-e que trazem o número de romaneio (`ObsCont` com `xCampo` "Romaneio") são
   agrupados numa viagem por romaneio, que aparece em Viagens e conta nas médias por viagem. Romaneio não traz
   placa: ela só aparece se o próprio CT-e informar ou quando o MDF-e for importado (aí o MDF-e passa a valer).
-- Motorista que vem só com o nome é ligado ao CPF quando esse nome já apareceu com CPF (num MDF-e ou CT-e).
+- Motorista que vem só com o nome é ligado ao CPF quando esse nome já apareceu com CPF (num MDF-e, num CT-e ou no
+  cadastro de motoristas).
+- **Atribuição manual**: no detalhe da viagem dá para escolher o conjunto (uma placa de tração e até 4 reboques, na
+  ordem) e/ou o motorista entre os cadastrados em "Motoristas e placas". Só placas cadastradas como tração entram
+  como tração, e só reboques como reboque; as análises por placa seguem pela tração. Ela vale mais que tudo (ordem: manual → MDF-e → CT-e), muda a viagem e todos os CT-e dela e
+  entra em todas as análises, filtros e no Excel. Fica guardada pela chave do MDF-e (ou pelo número do romaneio), por
+  isso continua valendo ao reimportar ou excluir e importar de novo os mesmos XMLs. O detalhe mostra o que o XML
+  informava. "Limpar a base" apaga as atribuições, mas mantém o cadastro.
 - **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.
 
@@ -96,8 +103,9 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
 | Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
-| Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem                                                                                                                                  |
+| Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
+| Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Quem está atribuído a viagens não é excluído, só desativado |
 | Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados                                                                                                        |
 | Histórico    | Importações feitas, com opção de excluir uma ou limpar tudo                                                                                                                                 |
 
@@ -127,6 +135,9 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/ctes`                         | CT-e (`situacao=valido` por padrão)                                                                                       |
 | GET    | `/api/ctes/{id}/xml`                | XML original do CT-e                                                                                                      |
 | GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>` ou `R<romaneio>`)                                          |
+| GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído responde 409)                                       |
+| POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
+| PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
@@ -143,11 +154,12 @@ backend/app/
   database.py            banco central (contas) e o banco de cada usuário
   autenticacao.py        login, sessões, a proteção das rotas e o banco de quem está conectado
   usuarios.py            cadastro de usuários pelo terminal
+  cadastros.py           motoristas, placas e a atribuição manual deles às viagens
   exportacao.py          relatório Excel
   exemplos.py            dois meses de XMLs fictícios com cancelamentos, substituição e troca de motorista
 frontend/src/
   filtros.tsx            barra de filtros
-  paginas/               Entrar, Visão geral, Resumos, Viagens, CT-e, Importar, Histórico
+  paginas/               Entrar, Visão geral, Resumos, Viagens, CT-e, Motoristas e placas, Importar, Histórico
 ```
 
 ## Próximo passo
