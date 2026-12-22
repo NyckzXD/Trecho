@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { baixar } from "./api";
+import { Faixas } from "./Carregamento";
 
 export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null);
@@ -157,8 +158,8 @@ export function BotaoBaixar({ url, children, rotulo, pequeno }: { url: string; c
   };
   return (
     <span className="baixar">
-      <button ref={botao} type="button" className={pequeno ? "btn pequeno" : "btn"} onClick={clicar} disabled={baixando} aria-label={rotulo} title={rotulo}>
-        <IconeBaixar />
+      <button ref={botao} type="button" className={pequeno ? "btn pequeno" : "btn"} onClick={clicar} disabled={baixando} aria-label={rotulo} title={rotulo} aria-busy={baixando || undefined}>
+        {baixando ? <Faixas altura={12} /> : <IconeBaixar />}
         {children}
       </button>
       {erro && !balao && (

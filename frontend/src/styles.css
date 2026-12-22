@@ -496,12 +496,6 @@ html { scroll-behavior: smooth; }
 .entrada-botao:active { transform: translateY(1px); }
 .entrada-botao:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; }
 .entrada-botao[aria-disabled="true"] { cursor: progress; }
-.faixas { fill: currentColor; flex: none; }
-.faixas path, .faixas rect { animation: faixa-acender 0.9s ease-in-out infinite; }
-.faixas rect:nth-of-type(1) { animation-delay: 0.15s; }
-.faixas rect:nth-of-type(2) { animation-delay: 0.3s; }
-@keyframes faixa-acender { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
-
 .entrada-rodape { margin: 0; font-size: 14px; color: var(--mudo); }
 
 .entrada-foto { position: relative; margin: 0; min-height: 100%; overflow: hidden; background: var(--primaria); }
@@ -543,11 +537,6 @@ html { scroll-behavior: smooth; }
 @media (min-width: 600px) and (max-width: 900px) {
   .entrada-foto { height: clamp(240px, 34vh, 380px); }
 }
-@media (prefers-reduced-motion: reduce) {
-  /* sem piscar: as três faixas ficam acesas paradas */
-  .faixas path, .faixas rect { animation: none !important; }
-}
-
 /* ---------- quem está conectado (rodapé do menu lateral) ---------- */
 .lateral { display: flex; flex-direction: column; }
 .conectado { margin-top: auto; padding: 1rem 0.75rem 0.25rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -616,3 +605,58 @@ input[type="text"] {
 .gaveta.janela .gaveta-interna { height: auto; max-height: calc(100dvh - 4rem); }
 .gaveta.janela .gaveta-corpo { padding: 1.1rem 1.25rem 1.25rem; }
 .gaveta.janela .atribuicao-form { margin: 0; padding: 0; border: 0; background: none; gap: 0.7rem; }
+
+/* ---------- carregamento (Carregamento.tsx): pontos que crescem até virar as faixas do símbolo ---------- */
+/* Cada faixa é recortada (clip-path) até sobrar um ponto; nada é esticado, então os cantos do símbolo não deformam.
+   Medidas em unidades do SVG: --ponto é o recorte e --origem a distância até o ponto de partida, no meio do símbolo. */
+.faixa.f1 { --ponto: inset(59px 20px round 11px); --origem: 42px; --ordem: 0; }
+.faixa.f2 { --ponto: inset(59px 7px round 11px); --origem: -21px; --ordem: 1; }
+.faixa.f3 { --ponto: inset(60px 0px round 10px); --origem: -63px; --ordem: 2; }
+@keyframes faixa-nascer {
+  0% { clip-path: inset(70px 31px); transform: translate(var(--origem), 0); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  22% { clip-path: var(--ponto); transform: translate(var(--origem), 0); animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  58% { clip-path: var(--ponto); transform: none; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  100% { clip-path: inset(0px round 0px); transform: none; }
+}
+/* enquanto espera: as faixas recolhem a ponto e voltam, uma depois da outra, da esquerda para a direita */
+@keyframes faixa-correr {
+  0%, 100% { clip-path: inset(0px round 0px); animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  38% { clip-path: var(--ponto); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  85% { clip-path: inset(0px round 0px); }
+}
+.faixas { fill: currentColor; flex: none; }
+.faixas .faixa { animation: faixa-correr 1.2s calc(var(--ordem) * 0.13s) infinite; }
+
+.abertura { --espera: 0.25s; position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--fundo); color: var(--primaria); }
+.abertura.completa { --espera: 0.1s; background: var(--primaria); color: #fff; }
+.abertura svg { width: min(300px, 62vw); height: auto; overflow: visible; }
+.abertura-simbolo { fill: var(--destaque); }
+.abertura .faixa {
+  animation:
+    faixa-nascer 0.95s calc(var(--espera) + var(--ordem) * 0.06s) both,
+    faixa-correr 1.4s calc(var(--espera) + 1.9s + var(--ordem) * 0.15s) infinite;
+}
+.abertura-nome { stroke: currentColor; stroke-width: 26; fill: none; }
+.abertura-nome .cheio { fill: currentColor; stroke: none; }
+@keyframes letra-entrar { from { opacity: 0; transform: translateX(-22px); } }
+.abertura-nome > g { animation: letra-entrar 0.4s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--espera) + 0.8s + var(--letra) * 0.05s) both; }
+.abertura-nome > g:nth-child(1) { --letra: 0; }
+.abertura-nome > g:nth-child(2) { --letra: 1; }
+.abertura-nome > g:nth-child(3) { --letra: 2; }
+.abertura-nome > g:nth-child(4) { --letra: 3; }
+.abertura-nome > g:nth-child(5) { --letra: 4; }
+.abertura-nome > g:nth-child(6) { --letra: 5; }
+
+/* saída: a completa corre para a direita, cortada no ângulo de 16° da marca (28.7vh = tan 16° da altura); a rápida só some */
+@keyframes abertura-correr {
+  from { clip-path: polygon(0 0, 100% 0, 100% 100%, -28.7vh 100%); }
+  to { clip-path: polygon(calc(100% + 28.7vh) 0, calc(100% + 28.7vh) 0, 100% 100%, 100% 100%); }
+}
+@keyframes abertura-sumir { to { opacity: 0; } }
+.abertura.saindo { pointer-events: none; animation: abertura-sumir 0.2s ease-out both; }
+.abertura.completa.saindo { animation: abertura-correr 0.5s cubic-bezier(0.65, 0, 0.35, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* sem piscar: a logo e as faixas ficam paradas */
+  .faixas .faixa, .abertura .faixa, .abertura-nome > g { animation: none !important; }
+}

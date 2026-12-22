@@ -24,10 +24,15 @@ function atalhos(ultima: string | null): { rotulo: string; inicio?: string; fim?
 
 export function useOpcoes(versao: number) {
   const [opcoes, setOpcoes] = useState<Opcoes | null>(null);
+  const [conferidas, setConferidas] = useState(false); // já houve resposta (ou erro): dá para saber se há dados
   useEffect(() => {
-    api.opcoes().then(setOpcoes).catch(() => setOpcoes(null));
+    api
+      .opcoes()
+      .then(setOpcoes)
+      .catch(() => setOpcoes(null))
+      .finally(() => setConferidas(true));
   }, [versao]);
-  return opcoes;
+  return { opcoes, conferidas };
 }
 
 export function rotuloFiltro(chave: keyof Filtros, valor: string, opcoes: Opcoes | null): string {

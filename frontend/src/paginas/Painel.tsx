@@ -1,3 +1,4 @@
+import { Faixas } from "../Carregamento";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, DIMENSAO, fmt, type Dimensao, type Filtros } from "../api";
@@ -134,6 +135,7 @@ export default function Painel({
               Importar XML
             </button>
             <button className="btn" onClick={exemplo} disabled={ocupado}>
+              {ocupado && <Faixas />}
               {ocupado ? "Carregando exemplo…" : "Carregar dados de exemplo"}
             </button>
           </div>

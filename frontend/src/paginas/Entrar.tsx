@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Faixas } from "../Carregamento";
 
 export type FuncaoEntrar = (email: string, senha: string, lembrar: boolean) => Promise<void>;
 
@@ -7,19 +8,6 @@ const FORMATO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 interface Erros {
   email?: string;
   senha?: string;
-}
-
-/** As três faixas do símbolo, acesas em sequência enquanto o login é conferido. */
-function FaixasCarregando() {
-  return (
-    <svg className="faixas" viewBox="0 0 186 140" width="26" height="20" aria-hidden="true" focusable="false">
-      <g transform="translate(0 140) skewX(-16)">
-        <path d="M32 -140H62L62 0H32A32 32 0 0 1 0 -32V-108A32 32 0 0 1 32 -140Z" />
-        <rect x="76" y="-140" width="36" height="140" rx="5" />
-        <rect x="126" y="-140" width="20" height="140" rx="4" />
-      </g>
-    </svg>
-  );
 }
 
 export default function Entrar({ aoEntrar }: { aoEntrar: FuncaoEntrar }) {
@@ -178,7 +166,7 @@ export default function Entrar({ aoEntrar }: { aoEntrar: FuncaoEntrar }) {
             <button className="entrada-botao" type="submit" aria-disabled={enviando}>
               {enviando ? (
                 <>
-                  <FaixasCarregando />
+                  <Faixas altura={20} />
                   Entrando…
                 </>
               ) : (

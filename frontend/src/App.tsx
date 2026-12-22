@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { EVENTO_SESSAO_TERMINOU, entrar, quemEstaConectado, sair, type Dimensao, type Filtros, type Usuario } from "./api";
 import { BarraFiltros, useOpcoes } from "./filtros";
 import { lerRota, montarRota, type Pagina, type Rota } from "./rota";
@@ -10,6 +10,7 @@ import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
 import Cadastros from "./paginas/Cadastros";
 import Entrar from "./paginas/Entrar";
+import { Abertura, DURACAO_ABERTURA, DURACAO_SAIDA } from "./Carregamento";
 
 export type { Pagina };
 export type Navegar = (
@@ -27,6 +28,18 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
   { id: "historico", rotulo: "Histórico", filtra: false },
 ];
 
+const CHAVE_ABERTURA = "trecho:abertura";
+
+/** A abertura completa toca uma vez por aba do navegador; recarregar a página não faz ninguém esperar por ela de novo. */
+function aberturaCompleta(): boolean {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try {
+    return !sessionStorage.getItem(CHAVE_ABERTURA);
+  } catch {
+    return false; // armazenamento bloqueado
+  }
+}
+
 /**
  * Porteiro: confere se há sessão. Sem ela, mostra a tela de entrada; com ela, o sistema.
  * A rota (hash) é mantida: quem abre um link de uma visão entra e cai nela.
@@ -34,6 +47,37 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
 export default function App() {
   const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined); // undefined = ainda conferindo
   const [erroInicial, setErroInicial] = useState<string | null>(null);
+
+  // A abertura cobre a conferência da sessão e a primeira carga: sem tela em branco nem "Nenhum XML importado" piscando.
+  const [abertura, setAbertura] = useState<{ completa: boolean; inicio: number } | null>(() => ({
+    completa: aberturaCompleta(),
+    inicio: performance.now(),
+  }));
+  const [saindo, setSaindo] = useState(false);
+  const [sistemaPronto, setSistemaPronto] = useState(false);
+  const pronto = !!erroInicial || usuario === null || sistemaPronto;
+
+  useEffect(() => {
+    if (!abertura || !pronto || saindo) return;
+    const falta = abertura.completa ? Math.max(0, abertura.inicio + DURACAO_ABERTURA - performance.now()) : 0;
+    const t = setTimeout(() => {
+      try {
+        sessionStorage.setItem(CHAVE_ABERTURA, "1");
+      } catch {
+        /* armazenamento bloqueado */
+      }
+      setSaindo(true);
+    }, falta);
+    return () => clearTimeout(t);
+  }, [abertura, pronto, saindo]);
+  useEffect(() => {
+    if (!saindo) return;
+    const t = setTimeout(() => {
+      setAbertura(null);
+      setSaindo(false);
+    }, DURACAO_SAIDA);
+    return () => clearTimeout(t);
+  }, [saindo]);
 
   const conferir = useCallback(() => {
     setErroInicial(null);
@@ -47,6 +91,15 @@ export default function App() {
     return () => window.removeEventListener(EVENTO_SESSAO_TERMINOU, terminou);
   }, []);
 
+  const aoEntrar = async (email: string, senha: string, lembrar: boolean) => {
+    const u = await entrar(email, senha, lembrar);
+    setSistemaPronto(false);
+    setSaindo(false);
+    setAbertura({ completa: false, inicio: performance.now() });
+    setUsuario(u);
+  };
+  const aoCarregar = useCallback(() => setSistemaPronto(true), []);
+
   const aoSair = async () => {
     try {
       await sair();
@@ -55,8 +108,9 @@ export default function App() {
     }
   };
 
+  let tela: ReactNode = null;
   if (erroInicial)
-    return (
+    tela = (
       <main className="fora-do-ar" id="conteudo">
         <img src="/logo.svg" alt="Trecho" width={157} height={28} />
         <h1>O servidor não respondeu</h1>
@@ -66,20 +120,29 @@ export default function App() {
         </button>
       </main>
     );
-  if (usuario === undefined) return null; // conferência local, leva milissegundos
-  if (usuario === null)
-    return <Entrar aoEntrar={async (email, senha, lembrar) => setUsuario(await entrar(email, senha, lembrar))} />;
-  return <Sistema usuario={usuario} aoSair={aoSair} />;
+  else if (usuario) tela = <Sistema usuario={usuario} aoSair={aoSair} aoCarregar={aoCarregar} />;
+  // o login espera a abertura começar a sair, para a entrada em cascata dele ser vista
+  else if (usuario === null && (!abertura || saindo)) tela = <Entrar aoEntrar={aoEntrar} />;
+
+  return (
+    <>
+      {tela}
+      {abertura && <Abertura completa={abertura.completa} saindo={saindo} />}
+    </>
+  );
 }
 
-function Sistema({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
+function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: () => void; aoCarregar: () => void }) {
   // A URL (hash) é a fonte da verdade: cada mudança de página ou filtro vira uma entrada no histórico do navegador.
   const [rota, setRota] = useState<Rota>(() => lerRota());
   const { pagina, filtros, dimensao } = rota;
   const [versao, setVersao] = useState(0);
   // atualiza só as opções dos filtros (placas e motoristas novos), sem remontar a página aberta
   const [versaoOpcoes, setVersaoOpcoes] = useState(0);
-  const opcoes = useOpcoes(versao * 10_000 + versaoOpcoes);
+  const { opcoes, conferidas } = useOpcoes(versao * 10_000 + versaoOpcoes);
+  useEffect(() => {
+    if (conferidas) aoCarregar();
+  }, [conferidas, aoCarregar]);
 
   useEffect(() => {
     const aoMudar = () => setRota(lerRota());
