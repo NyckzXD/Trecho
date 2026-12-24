@@ -97,6 +97,25 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 - **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.
 
+## Como a média de consumo é calculada
+
+- **Média (km/L)** = km entre dois tanques cheios ÷ todos os litros de diesel colocados depois do primeiro (os parciais e
+  o que encheu de novo). O primeiro tanque cheio de cada placa é só a base.
+- **Abastecimento parcial** não tem média própria: os litros entram no próximo tanque cheio. Dois lançamentos com o mesmo
+  km (duas bombas na mesma parada) contam como um.
+- **Quando a conta recomeça**: km menor que o anterior, ou "Faltou lançar um abastecimento antes deste".
+- **Arla e diesel do aparelho de refrigeração** somam no gasto, mas não no km/L.
+- **Por mês**: o intervalo conta no mês em que o tanque foi enchido de novo. A média de várias placas ou meses é a soma dos
+  km ÷ a soma dos litros, não a média das médias.
+- **Por viagem**: com os km de saída e chegada (informados no detalhe da viagem), ela recebe de cada intervalo os litros e o
+  custo proporcionais aos seus km. É *fechada* se todos os km estão entre tanques cheios e *parcial* se só uma parte está.
+  Sem os km, é *estimada*: a média do caminhão naqueles dias. Viagens dentro do mesmo intervalo têm a mesma média.
+- **Alertas** (não impedem salvar): km menor que o anterior, litros acima da capacidade do tanque cadastrada na placa, média
+  fora de 0,5 a 15 km/L, ou 25% distante do normal da placa (mediana, a partir de 3 outros intervalos). A média de um grupo
+  que inclui algum deles mostra "a conferir".
+- **Filtro de motorista**: só entram na média os intervalos em que ele fez todos os abastecimentos.
+- "Limpar a base" mantém os abastecimentos e apaga os km das viagens, junto com as atribuições.
+
 ## Telas
 
 | Tela         | O que mostra                                                                                                                                                                                |
@@ -104,6 +123,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 | Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
 | Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
 | Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
+| Abastecimentos | Lançamento manual (placa, data, km, litros, valor, posto, motorista...), alertas e média por mês, placa e viagem                                                                             |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
 | Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Mostra em quantas viagens cada um está, pelos documentos ou à mão. Quem está atribuído à mão a viagens não é excluído, só desativado |
 | Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados                                                                                                        |
@@ -114,6 +134,9 @@ de análise. Clicar numa linha de resumo aplica aquele filtro. Na tela Viagens, 
 
 **Exportar Excel** gera um arquivo com resumo, abas por placa, motorista, rota, cliente, mês e dia, e as listas
 de viagens e CT-e, sempre respeitando os filtros aplicados.
+
+Quando há abastecimentos, o Excel ganha as abas deles, do consumo por mês e por placa (que seguem só os filtros de período,
+placa e motorista) e, na aba Viagens, km, média e custo do diesel.
 
 **Baixar XML**: cada CT-e tem um botão para baixar o XML original (na lista e no detalhe), e cada viagem baixa um
 .zip com o XML do MDF-e e de todos os CT-e dela. O sistema guarda os XMLs na importação (compactados). Arquivos
@@ -138,6 +161,8 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído à mão responde 409)                                       |
 | POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
 | PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
+| GET/POST | `/api/abastecimentos`             | lista com totais por mês e por placa (`inicio`, `fim`, `placa`, `motorista`, `so_alertas`); `PUT`/`DELETE` em `/{id}`      |
+| PUT    | `/api/viagens/{ref}/km`             | `{km_saida, km_chegada}`: hodômetro da viagem (`DELETE` remove)                                                           |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
@@ -155,11 +180,13 @@ backend/app/
   autenticacao.py        login, sessões, a proteção das rotas e o banco de quem está conectado
   usuarios.py            cadastro de usuários pelo terminal
   cadastros.py           motoristas, placas e a atribuição manual deles às viagens
+  abastecimentos.py      lançamento de abastecimentos e dos km das viagens
+  consumo.py             média e custo do diesel por intervalo, mês, placa e viagem
   exportacao.py          relatório Excel
   exemplos.py            dois meses de XMLs fictícios com cancelamentos, substituição e troca de motorista
 frontend/src/
   filtros.tsx            barra de filtros
-  paginas/               Entrar, Visão geral, Resumos, Viagens, CT-e, Motoristas e placas, Importar, Histórico
+  paginas/               Entrar, Visão geral, Resumos, Viagens, Abastecimentos, CT-e, Motoristas e placas, Importar, Histórico
 ```
 
 ## Próximo passo
