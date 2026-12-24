@@ -202,7 +202,8 @@ class Abastecimento(Base):
     km: Mapped[int | None] = mapped_column(Integer)  # hodômetro; só falta em Arla e refrigeração
     combustivel: Mapped[str] = mapped_column(String(20))  # ver consumo.COMBUSTIVEIS
     litros: Mapped[Decimal] = mapped_column(Peso)
-    valor_total: Mapped[Decimal] = mapped_column(Dinheiro)
+    preco_litro: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))  # None: lançado quando só se digitava o total
+    valor_total: Mapped[Decimal] = mapped_column(Dinheiro)  # litros × preço, calculado ao salvar
     tanque_cheio: Mapped[bool] = mapped_column(Boolean, default=True)
     falta_anterior: Mapped[bool] = mapped_column(Boolean, default=False)  # houve outro antes que não foi lançado
     posto: Mapped[str | None] = mapped_column(String(120))

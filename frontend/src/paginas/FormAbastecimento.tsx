@@ -20,6 +20,10 @@ export function lerDecimal(texto: string): number | null {
   const n = Number(t.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t);
   return Number.isFinite(n) ? n : null;
 }
+/** Preço por litro: nunca chega a mil, então o ponto é sempre decimal ("6.099" vale 6,099). */
+const lerPreco = (texto: string) => lerDecimal(texto.includes(",") ? texto : texto.replace(".", ","));
+/** A mesma conta do servidor (3 casas nos litros, 4 no preço), em inteiros para não errar o centavo. */
+const calcularTotal = (litros: number, preco: number) => Math.round((Math.round(litros * 1e3) * Math.round(preco * 1e4)) / 1e5) / 100;
 const escrever = (n: number | undefined, casas: number) =>
   n == null ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: casas });
 
@@ -49,7 +53,7 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
   const [km, setKm] = useState(digitarKm(String(inicial?.km ?? "")));
   const [combustivel, setCombustivel] = useState<Combustivel>(inicial?.combustivel ?? "diesel_s10");
   const [litros, setLitros] = useState(escrever(inicial?.litros, 3));
-  const [valor, setValor] = useState(escrever(inicial?.valor_total, 2));
+  const [preco, setPreco] = useState(escrever(inicial?.preco_litro, 4));
   const [cheio, setCheio] = useState(inicial?.tanque_cheio ?? true);
   const [falta, setFalta] = useState(inicial?.falta_anterior ?? false);
   const [posto, setPosto] = useState(inicial?.posto ?? "");
@@ -66,7 +70,8 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
   const pessoas = (motoristas.dados ?? []).filter((x) => x.ativo || x.id === inicial?.motorista_id);
   const veiculoId = veiculo ?? placas.find((x) => x.placa === placa)?.id.toString() ?? "";
   const doMotor = combustivel === "diesel_s10" || combustivel === "diesel_s500";
-  const nLitros = lerDecimal(litros), nValor = lerDecimal(valor);
+  const nLitros = lerDecimal(litros), nPreco = lerPreco(preco);
+  const total = nLitros && nPreco ? calcularTotal(nLitros, nPreco) : null;
   const ultimo = inicial ? undefined : ultimos[veiculoId];
   const nKm = lerKm(km);
 
@@ -74,7 +79,7 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
     setErro(null);
     setSalvo(null);
     if (!veiculoId) return setErro("Escolha a placa.");
-    if (!nLitros || !nValor) return setErro("Confira os litros e o valor total.");
+    if (!nLitros || !nPreco) return setErro("Confira os litros e o preço por litro.");
     const dados: AbastecimentoEntrada = {
       veiculo_id: Number(veiculoId),
       motorista_id: motorista ? Number(motorista) : null,
@@ -82,7 +87,7 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
       km: nKm,
       combustivel,
       litros: nLitros,
-      valor_total: nValor,
+      preco_litro: nPreco,
       tanque_cheio: cheio,
       falta_anterior: falta,
       posto,
@@ -97,7 +102,7 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
       if (continuar) {
         // o próximo costuma ser do mesmo caminhão: ficam placa, motorista, combustível e data
         setVeiculo(veiculoId);
-        for (const limpar of [setKm, setLitros, setValor, setPosto, setCidade, setUf, setDocumento, setObservacao]) limpar("");
+        for (const limpar of [setKm, setLitros, setPreco, setPosto, setCidade, setUf, setDocumento, setObservacao]) limpar("");
         setCheio(true);
         setFalta(false);
         setSalvo(`Lançado: ${a.placa}, ${fmt.data(a.data)}, ${fmt.litros(a.litros)}.${a.alertas.length ? ` Atenção: ${a.alertas.join(" ")}` : ""}`);
@@ -187,12 +192,15 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
           Litros
           <input id={`${id}-litros`} type="text" inputMode="decimal" placeholder="0,00" value={litros} onChange={(e) => setLitros(e.target.value)} required autoComplete="off" />
         </label>
-        <label className="campo" htmlFor={`${id}-valor`}>
-          Valor total (R$)
-          <input id={`${id}-valor`} type="text" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} required autoComplete="off" />
+        <label className="campo" htmlFor={`${id}-preco`}>
+          Preço por litro (R$)
+          <input id={`${id}-preco`} type="text" inputMode="decimal" placeholder="0,000" value={preco} onChange={(e) => setPreco(e.target.value)} required autoComplete="off" />
         </label>
       </div>
-      {!!nLitros && !!nValor && <p className="mudo pequeno">{fmt.preco(nValor / nLitros)} por litro</p>}
+      <div className="total-calculado">
+        <span>Valor total</span>
+        <output htmlFor={`${id}-litros ${id}-preco`}>{fmt.moeda(total)}</output>
+      </div>
       {doMotor && (
         <>
           <label className="check">

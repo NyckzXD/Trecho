@@ -567,6 +567,8 @@ input[type="text"] {
 .formulario > p { margin: -0.4rem 0 0; }
 .formulario > .aviso { margin: 0; }
 .formulario.compacto { gap: 0.6rem; }
+.total-calculado { display: flex; justify-content: space-between; align-items: baseline; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--fundo); font-size: 0.84rem; font-weight: 550; }
+.total-calculado output { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .aviso.solto { margin-bottom: 1rem; }
 /* consumo no detalhe da viagem */
 .consumo { display: grid; gap: 0.6rem; justify-items: start; }

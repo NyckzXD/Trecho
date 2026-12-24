@@ -108,6 +108,7 @@ _COLUNAS_NOVAS = [
     ("atribuicoes", "reboque_ids", "JSON"),
     ("mdfes", "reboques_viagem", "JSON"),
     ("veiculos", "capacidade_tanque", "INTEGER"),
+    ("abastecimentos", "preco_litro", "NUMERIC(9, 4)"),
 ]
 
 

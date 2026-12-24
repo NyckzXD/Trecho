@@ -6,6 +6,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
+from app.models import Abastecimento
 from tests.test_analisador import _cte, _cte_obs, _enviar, _mdfe, cli as _cli_base  # noqa: F401
 from tests.test_cadastros import _limpar_cadastros, _motorista, _veiculo
 
@@ -24,9 +25,9 @@ def cli(_cli_base):  # noqa: F811
     _limpar_cadastros(_cli_base)
 
 
-def _abastecer(cli, veiculo, dia, km, litros, valor=None, status=201, **extra):
+def _abastecer(cli, veiculo, dia, km, litros, preco=6, status=201, **extra):
     r = cli.post("/api/abastecimentos", json={"veiculo_id": veiculo["id"], "data": dia, "km": km, "litros": litros,
-                                              "valor_total": valor or litros * 6, **extra})
+                                              "preco_litro": preco, **extra})
     assert r.status_code == status, r.text
     return r.json()
 
@@ -45,11 +46,30 @@ def test_media_entre_tanques_cheios_soma_os_parciais(cli):
     assert fim["situacao"] == "fecha" and fim["km_intervalo"] == 1800
     assert fim["media"] == pytest.approx(1800 / 700)
     # Arla e refrigeração somam no gasto, não na média, e não precisam de km
-    _abastecer(cli, v, "2026-11-05", None, 40, 200, combustivel="arla")
-    _abastecer(cli, v, "2026-11-04", None, 60, 360, combustivel="refrigeracao")
+    _abastecer(cli, v, "2026-11-05", None, 40, 5, combustivel="arla")
+    _abastecer(cli, v, "2026-11-04", None, 60, 6, combustivel="refrigeracao")
     r = _lista(cli)["resumo"]
     assert r["media"] == pytest.approx(1800 / 700) and r["litros"] == 1100 and r["outros_valor"] == 560
     assert r["custo_km"] == pytest.approx(4200 / 1800) and r["abastecimentos"] == 5
+
+
+def test_valor_total_e_calculado_pelo_preco(cli):
+    v = _veiculo(cli, "ABC1D23")
+    a = _abastecer(cli, v, "2026-11-01", 1000, 412.35, 6.099)
+    assert (a["preco_litro"], a["valor_total"]) == (6.099, 2514.92)
+    assert _abastecer(cli, v, "2026-11-02", 2000, 0.5, 0.25)["valor_total"] == 0.13  # meio centavo sobe
+    # um total enviado por fora não vale
+    assert _abastecer(cli, v, "2026-11-03", 3000, 100, 6, valor_total=1)["valor_total"] == 600
+
+
+def test_abastecimento_de_antes_do_preco_por_litro(cli, dados):  # noqa: F811
+    v = _veiculo(cli, "ABC1D23")
+    a = _abastecer(cli, v, "2026-11-01", 1000, 200)
+    with dados() as db:
+        db.get(Abastecimento, a["id"]).preco_litro = None
+        db.commit()
+    item = _lista(cli)["itens"][0]
+    assert (item["preco_litro"], item["valor_total"]) == (6, 1200)
 
 
 def test_segunda_bomba_na_mesma_parada_entra_no_intervalo_que_fechou(cli):
@@ -127,7 +147,7 @@ def test_conferencias_ao_lancar(cli):
     assert (a["posto"], a["uf"], a["preco_litro"]) == ("Posto Bom", "SP", 6)
     _abastecer(cli, v, "2026-11-01", 1000, 100, status=409)  # repetido
 
-    corpo = {"veiculo_id": v["id"], "data": "2026-11-01", "km": 1100, "litros": 100, "valor_total": 600}
+    corpo = {"veiculo_id": v["id"], "data": "2026-11-01", "km": 1100, "litros": 100, "preco_litro": 6}
     assert cli.put(f"/api/abastecimentos/{a['id']}", json=corpo).json()["km"] == 1100
     assert cli.put(f"/api/abastecimentos/{a['id']}", json=corpo).status_code == 200  # ele mesmo não é repetido
     assert cli.put("/api/abastecimentos/99999", json=corpo).status_code == 404

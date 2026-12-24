@@ -5,7 +5,7 @@ Todas as conferências são feitas aqui, e não na tela, para valerem também pa
 """
 
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api")
 
 MAX_KM = 9_999_999
 MAX_LITROS = 5_000
-MAX_VALOR = 1_000_000
+MAX_PRECO = 100
 MAX_KM_VIAGEM = 30_000
 UFS = set("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
 
@@ -34,7 +34,7 @@ class AbastecimentoEntrada(BaseModel):
     km: int | None = None  # obrigatório para o diesel do motor
     combustivel: str = "diesel_s10"
     litros: Decimal
-    valor_total: Decimal
+    preco_litro: Decimal  # o valor total é calculado aqui: litros × preço
     tanque_cheio: bool = True
     falta_anterior: bool = False
     posto: str | None = None
@@ -46,6 +46,10 @@ class AbastecimentoEntrada(BaseModel):
 
 def _texto(valor: str | None, limite: int) -> str | None:
     return " ".join((valor or "").split())[:limite] or None
+
+
+def _arredondar(valor: Decimal, casas: int) -> Decimal:
+    return valor.quantize(Decimal(1).scaleb(-casas), ROUND_HALF_UP)
 
 
 def _validar(db: Session, d: AbastecimentoEntrada, atual: Abastecimento | None = None) -> dict:
@@ -71,16 +75,19 @@ def _validar(db: Session, d: AbastecimentoEntrada, atual: Abastecimento | None =
         raise HTTPException(400, "Informe o km do hodômetro: sem ele não há média.")
     if d.km is not None and not 0 <= d.km <= MAX_KM:
         raise HTTPException(400, "Confira o km do hodômetro.")
-    litros, valor = round(d.litros, 3), round(d.valor_total, 2)
-    if not 0 < litros <= MAX_LITROS:
+    # confere a faixa antes de arredondar: quantize falha com números absurdamente grandes
+    if not 0 < d.litros <= MAX_LITROS or not (litros := _arredondar(d.litros, 3)):
         raise HTTPException(400, f"Confira os litros: use um valor entre 0 e {MAX_LITROS}.")
-    if not 0 < valor <= MAX_VALOR:
-        raise HTTPException(400, "Confira o valor total.")
+    if not 0 < d.preco_litro <= MAX_PRECO or not (preco := _arredondar(d.preco_litro, 4)):
+        raise HTTPException(400, f"Confira o preço por litro: use um valor entre 0 e {MAX_PRECO} reais.")
+    valor = _arredondar(litros * preco, 2)
+    if not valor:
+        raise HTTPException(400, "Confira os litros e o preço: o valor total deu zero.")
     uf = (d.uf or "").strip().upper() or None
     if uf and uf not in UFS:
         raise HTTPException(400, "UF inválida.")
     campos = dict(veiculo_id=v.id, motorista_id=d.motorista_id, data=d.data, km=d.km, combustivel=d.combustivel,
-                  litros=litros, valor_total=valor, tanque_cheio=motor and d.tanque_cheio,
+                  litros=litros, preco_litro=preco, valor_total=valor, tanque_cheio=motor and d.tanque_cheio,
                   falta_anterior=motor and d.falta_anterior, posto=_texto(d.posto, 120), cidade=_texto(d.cidade, 100),
                   uf=uf, documento=_texto(d.documento, 60), observacao=_texto(d.observacao, 255))
     iguais = db.scalars(select(Abastecimento).where(

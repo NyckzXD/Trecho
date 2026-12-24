@@ -215,7 +215,7 @@ class Consumo:
             "id": a.id, "veiculo_id": a.veiculo_id, "placa": self.veiculos[a.veiculo_id].placa,
             "motorista_id": a.motorista_id, "motorista_nome": m.nome if m else None,
             "data": a.data.isoformat(), "km": a.km, "combustivel": a.combustivel, "litros": float(a.litros),
-            "valor_total": float(a.valor_total), "preco_litro": float(a.valor_total / a.litros),
+            "valor_total": float(a.valor_total), "preco_litro": float(a.preco_litro or a.valor_total / a.litros),
             "tanque_cheio": a.tanque_cheio, "falta_anterior": a.falta_anterior, "posto": a.posto, "cidade": a.cidade,
             "uf": a.uf, "documento": a.documento, "observacao": a.observacao,
             "situacao": self.situacao[a.id], "alertas": self.alertas.get(a.id, []),

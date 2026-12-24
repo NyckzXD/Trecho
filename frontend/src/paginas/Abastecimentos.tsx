@@ -374,7 +374,7 @@ export default function Abastecimentos({
                         <th className="num">Litros</th>
                         <th className="num">Valor</th>
                         <th className="num">Média km/L</th>
-                        <th>Posto</th>
+                        <th style={{ minWidth: "11rem" }}>Posto</th>
                         <th>Motorista</th>
                         <th className="col-acao">Ações</th>
                       </tr>

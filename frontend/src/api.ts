@@ -122,7 +122,7 @@ export interface AbastecimentoEntrada {
   km: number | null;
   combustivel: Combustivel;
   litros: number;
-  valor_total: number;
+  preco_litro: number;
   tanque_cheio: boolean;
   falta_anterior: boolean;
   posto: string | null;
@@ -136,7 +136,7 @@ export interface Abastecimento extends AbastecimentoEntrada {
   id: number;
   placa: string;
   motorista_nome: string | null;
-  preco_litro: number;
+  valor_total: number; // litros × preço, calculado pelo servidor
   situacao: SituacaoAbastecimento;
   alertas: string[];
   media: number | null; // do tanque cheio anterior até este
