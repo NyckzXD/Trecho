@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { api, fmt, TIPO_VEICULO, type Motorista, type Veiculo } from "../api";
+import { api, fmt, TIPO_VEICULO, type Filtros, type Motorista, type Veiculo } from "../api";
 import { Faixas } from "../Carregamento";
 import { Cabecalho, Erro, Gaveta, useCarregar, Vazio } from "../componentes";
 import { IconePessoa, IconeVeiculo } from "../icones";
+import { montarRota } from "../rota";
 import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
 
 type Aba = "motoristas" | "placas";
+
+/** Só com esse filtro, sem herdar período ou cliente, para a lista bater com a coluna "Viagens atribuídas". */
+const linkViagens = (filtros: Filtros) => montarRota({ pagina: "viagens", filtros, dimensao: "placa" });
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -145,7 +149,9 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
                   <td className="forte">
                     <span className="com-icone">
                       <IconePessoa />
-                      {m.nome}
+                      <a className="celula-acao" href={linkViagens({ motorista: m.chave })} title={`Ver as viagens de ${m.nome}`}>
+                        {m.nome}
+                      </a>
                     </span>
                   </td>
                   <td className="mono nowrap">{m.cpf ? fmt.cpf(m.cpf) : <span className="mudo">—</span>}</td>
@@ -198,9 +204,11 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
               {listaVei.map((v) => (
                 <tr key={v.id} className={v.ativo ? "" : "riscado"}>
                   <td className="forte nowrap">
-                    <span className="com-icone" title={TIPO_VEICULO[v.tipo]}>
+                    <span className="com-icone">
                       <IconeVeiculo tipo={v.tipo} />
-                      <span className="mono">{v.placa}</span>
+                      <a className="celula-acao mono" href={linkViagens({ placa: v.placa })} title={`Ver as viagens da placa ${v.placa}`}>
+                        {v.placa}
+                      </a>
                     </span>
                   </td>
                   <td className="nowrap">{TIPO_VEICULO[v.tipo]}</td>

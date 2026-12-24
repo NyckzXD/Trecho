@@ -77,8 +77,9 @@ def _uso_veiculos(db: Session) -> dict[int, int]:
     return uso
 
 
-def _viagens_motoristas(db: Session) -> dict[int, int]:
-    """Em quantas viagens cada motorista está, pelos documentos ou à mão (a atribuição manual substitui o documento).
+def _viagens_motoristas(db: Session) -> tuple[dict[int, int], dict[int, str]]:
+    """Em quantas viagens cada motorista está, pelos documentos ou à mão (a atribuição manual substitui o documento),
+    e a chave que o filtro de motorista usa para achá-las (a de Cte.motorista_chave).
 
     Viagem: MDF-e autorizado ou romaneio com CT-e válido, como na tela Viagens.
     """
@@ -100,23 +101,29 @@ def _viagens_motoristas(db: Session) -> dict[int, int]:
     manuais = {(a.tipo, a.referencia): a.motorista_id
                for a in db.scalars(select(Atribuicao).where(Atribuicao.motorista_id.is_not(None)))}
     viagens: set[tuple[int | None, str]] = set()
-    com_manual: set[str] = set()
+    com_manual: dict[str, int] = {}
+    chaves: dict[int | None, Counter] = {}
     for id_, chave, nome, cpf in db.execute(select(Mdfe.id, Mdfe.chave, Mdfe.motorista_nome, Mdfe.motorista_cpf)
                                             .where(Mdfe.situacao == "autorizado")):
         manual = manuais.get(("mdfe", chave))
         if manual:
-            com_manual.add(f"M{id_}")
-        viagens.add((manual or achar(nome, cpf), f"M{id_}"))
+            com_manual[f"M{id_}"] = manual
+        dono = manual or achar(nome, cpf)
+        viagens.add((dono, f"M{id_}"))
+        if cpf:
+            chaves.setdefault(dono, Counter())[cpf] += 1
     # os CT-e trazem o motorista dos romaneios e o das viagens em que o MDF-e não informa condutor
     for viagem, romaneio, nome, chave in db.execute(
             select(Cte.viagem_chave, Cte.romaneio, Cte.motorista_nome, Cte.motorista_chave)
             .where(Cte.situacao == "valido", Cte.viagem_chave.is_not(None)).distinct()):
-        if viagem in com_manual:
-            continue
-        manual = manuais.get(("romaneio", romaneio)) if viagem.startswith("R") else None
+        manual = manuais.get(("romaneio", romaneio)) if viagem.startswith("R") else com_manual.get(viagem)
         cpf = chave if chave != _nome_chave(nome or "") else None
-        viagens.add((manual or achar(nome, cpf), viagem))
-    return Counter(i for i, _ in viagens if i is not None)
+        dono = manual or achar(nome, cpf)
+        viagens.add((dono, viagem))
+        if chave:
+            chaves.setdefault(dono, Counter())[chave] += 1
+    return (Counter(i for i, _ in viagens if i is not None),
+            {i: c.most_common(1)[0][0] for i, c in chaves.items() if i is not None})
 
 
 def _viagens_veiculos(db: Session) -> dict[str, int]:
@@ -136,9 +143,15 @@ def _viagens_veiculos(db: Session) -> dict[str, int]:
     return Counter(p for p, _ in viagens if p)
 
 
-def motorista_json(m: Motorista, viagens: int = 0, manuais: int = 0) -> dict:
-    """viagens: total (documentos e à mão); viagens_manuais: só as atribuídas à mão."""
-    return {"id": m.id, "nome": m.nome, "cpf": m.cpf, "ativo": m.ativo, "viagens": viagens, "viagens_manuais": manuais}
+def motorista_json(m: Motorista, viagens: int = 0, manuais: int = 0, chave: str | None = None) -> dict:
+    """viagens: total (documentos e à mão); viagens_manuais: só as atribuídas à mão; chave: valor do filtro de motorista."""
+    return {"id": m.id, "nome": m.nome, "cpf": m.cpf, "chave": m.cpf or chave or _nome_chave(m.nome), "ativo": m.ativo,
+            "viagens": viagens, "viagens_manuais": manuais}
+
+
+def _motorista_com_uso(db: Session, m: Motorista) -> dict:
+    viagens, chaves = _viagens_motoristas(db)
+    return motorista_json(m, viagens.get(m.id, 0), _uso(db, Atribuicao.motorista_id).get(m.id, 0), chaves.get(m.id))
 
 
 def veiculo_json(v: Veiculo, viagens: int = 0, manuais: int = 0) -> dict:
@@ -148,9 +161,9 @@ def veiculo_json(v: Veiculo, viagens: int = 0, manuais: int = 0) -> dict:
 
 @router.get("/motoristas")
 def listar_motoristas(db: Session = Depends(get_db)):
-    viagens, uso = _viagens_motoristas(db), _uso(db, Atribuicao.motorista_id)
+    (viagens, chaves), uso = _viagens_motoristas(db), _uso(db, Atribuicao.motorista_id)
     lista = db.scalars(select(Motorista)).all()
-    return [motorista_json(m, viagens.get(m.id, 0), uso.get(m.id, 0))
+    return [motorista_json(m, viagens.get(m.id, 0), uso.get(m.id, 0), chaves.get(m.id))
             for m in sorted(lista, key=lambda m: _nome_chave(m.nome))]
 
 
@@ -170,7 +183,7 @@ def criar_motorista(dados: MotoristaEntrada, db: Session = Depends(get_db)):
     db.add(m)
     db.commit()
     vincular(db)  # o CPF cadastrado pode unificar motoristas que vêm só com o nome nos CT-e
-    return motorista_json(m, _viagens_motoristas(db).get(m.id, 0))
+    return _motorista_com_uso(db, m)
 
 
 @router.put("/motoristas/{motorista_id}")
@@ -183,7 +196,7 @@ def editar_motorista(motorista_id: int, dados: MotoristaEntrada, db: Session = D
     m.nome, m.cpf, m.ativo = nome, cpf, dados.ativo
     db.commit()
     vincular(db)
-    return motorista_json(m, _viagens_motoristas(db).get(m.id, 0), _uso(db, Atribuicao.motorista_id).get(m.id, 0))
+    return _motorista_com_uso(db, m)
 
 
 @router.delete("/motoristas/{motorista_id}")

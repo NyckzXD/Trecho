@@ -1,6 +1,6 @@
 """Consultas de faturamento. Tudo parte dos CT-e válidos (situacao = 'valido'), data = emissão do CT-e."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
@@ -8,7 +8,8 @@ from sqlalchemy import String, cast, distinct, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from .models import Cte, Mdfe
-from .vinculo import atribuicoes
+from .validacao import apenas_alfanum
+from .vinculo import _nome_chave, atribuicoes
 
 SEM_VALOR = "(não informado)"
 NAO_IDENTIFICADO = {"placa": "Placa não identificada", "motorista": "Motorista não identificado"}
@@ -270,10 +271,15 @@ def _viagens_mdfe(db: Session, f: Filtros, situacao: str | None, busca: str | No
         q = q.where(Mdfe.emissao >= datetime.combine(f.inicio, time.min))
     if f.fim:
         q = q.where(Mdfe.emissao < datetime.combine(f.fim + timedelta(days=1), time.min))
-    if f.placa:
-        q = q.where(placa_mdfe().is_(None)) if f.placa == "-" else q.where(placa_mdfe() == f.placa)
+    if f.placa == "-":
+        q = q.where(placa_mdfe().is_(None))
     if f.motorista:
-        q = q.where(or_(Mdfe.motorista_cpf == f.motorista, func.upper(Mdfe.motorista_nome) == f.motorista))
+        # o nome é comparado sem acento; os CT-e cobrem o MDF-e sem condutor ou com motorista sem CPF
+        nomes = [n for n in db.scalars(select(Mdfe.motorista_nome).where(Mdfe.motorista_nome.is_not(None)).distinct())
+                 if _nome_chave(n) == f.motorista]
+        dos_ctes = select(Cte.mdfe_id).where(Cte.situacao == "valido", Cte.mdfe_id.is_not(None),
+                                             Cte.motorista_chave == f.motorista)
+        q = q.where(or_(Mdfe.motorista_cpf == f.motorista, Mdfe.motorista_nome.in_(nomes), Mdfe.id.in_(dos_ctes)))
     if f.uf_origem:
         q = q.where(Mdfe.uf_inicio == f.uf_origem)
     if f.uf_destino:
@@ -286,6 +292,10 @@ def _viagens_mdfe(db: Session, f: Filtros, situacao: str | None, busca: str | No
                         Mdfe.motorista_nome.ilike(t)))
     linhas = []
     for m, fat_v, n in db.execute(q.order_by(Mdfe.emissao.desc(), Mdfe.id.desc())).all():
+        if f.placa and f.placa != "-":  # aqui a placa vale para a tração e para os reboques
+            reboques = m.reboques_viagem if m.reboques_viagem is not None else (m.reboques or [])
+            if f.placa not in (m.placa_viagem or m.placa, *map(apenas_alfanum, reboques)):
+                continue
         linhas.append({
             "ref": f"M{m.id}", "tipo": "mdfe", "romaneio": None,
             "id": m.id, "chave": m.chave, "numero": m.numero, "serie": m.serie,
@@ -317,13 +327,16 @@ def _rota_grupo(rotas: list[str]) -> str:
 
 
 def _viagens_romaneio(db: Session, f: Filtros, busca: str | None, romaneio: str | None = None) -> list[dict]:
-    q = _base(f).add_columns(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))
+    reboques_man = {ref: rebs for (tipo, ref), (_, rebs, _) in atribuicoes(db).items() if tipo == "romaneio"}
+    com_reboque = [ref for ref, rebs in reboques_man.items() if f.placa in rebs]
+    q = _base(replace(f, placa=None) if com_reboque else f).add_columns(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))
+    if com_reboque:
+        q = q.where(or_(Cte.placa == f.placa, Cte.romaneio.in_(com_reboque)))
     if romaneio is not None:
         q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio, Cte.situacao == "valido")
     elif busca:
         t = f"%{busca.strip()}%"
         q = q.where(or_(Cte.romaneio.ilike(t), Cte.placa.ilike(t), Cte.motorista_nome.ilike(t)))
-    reboques_man = {ref: rebs for (tipo, ref), (_, rebs, _) in atribuicoes(db).items() if tipo == "romaneio"}
     grupos: dict[str, list[Cte]] = {}
     for c in db.scalars(q):
         grupos.setdefault(c.romaneio, []).append(c)

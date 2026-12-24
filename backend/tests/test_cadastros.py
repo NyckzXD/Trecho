@@ -263,3 +263,37 @@ def test_viagens_de_romaneio_contam_no_cadastro(cli):
     assert _usos(cli) == ({"Zé do Romaneio": (1, 0)}, {"ABC1D23": (1, 0), "CAR1B22": (0, 0)})
     cli.put("/api/viagens/R6161/atribuicao", json={"reboque_ids": [reb["id"]]})
     assert _usos(cli)[1] == {"ABC1D23": (1, 0), "CAR1B22": (1, 1)}
+
+
+def _conferir_links(cli):
+    """O filtro aberto ao clicar no cadastro mostra exatamente as viagens contadas nele."""
+    total = lambda **f: cli.get("/api/viagens", params=f).json()["total"]
+    for m in cli.get("/api/motoristas").json():
+        assert total(motorista=m["chave"]) == m["viagens"], m
+    for v in cli.get("/api/veiculos").json():
+        assert total(placa=v["placa"]) == v["viagens"], v
+
+
+def test_filtro_do_cadastro_acha_as_viagens(cli):
+    _limpar_cadastros(cli)
+    ref = _viagem_mdfe(cli)
+    _enviar(cli, {"r.xml": _cte_obs(7, obs_cont={"Romaneio": "7171", "Placa": "ABC1D23", "Motorista": "ZE DO ROMANEIO"})[1]})
+    cli.post("/api/cadastros/trazer-dos-documentos")
+    _conferir_links(cli)
+    assert cli.get("/api/viagens", params={"placa": "REB0X00"}).json()["total"] == 1  # reboque também filtra
+
+    # à mão: motorista sem CPF e com acento, e reboque num romaneio
+    mot = _motorista(cli, nome="José Antônio", cpf=None)
+    reb = _veiculo(cli, placa="CAR1B22", tipo="reboque")
+    cli.put(f"/api/viagens/{ref}/atribuicao", json={"motorista_id": mot["id"]})
+    cli.put("/api/viagens/R7171/atribuicao", json={"reboque_ids": [reb["id"]]})
+    assert _usos(cli)[0]["José Antônio"] == (1, 1) and _usos(cli)[1]["CAR1B22"] == (1, 1)
+    _conferir_links(cli)
+
+
+def test_filtro_de_motorista_cadastrado_sem_cpf(cli):
+    _limpar_cadastros(cli)
+    _viagem_mdfe(cli)
+    m = _motorista(cli, nome=MOTORISTAS[0][0], cpf=None)  # o documento traz o CPF, o cadastro não
+    assert (m["viagens"], m["chave"]) == (1, MOTORISTAS[0][1])
+    _conferir_links(cli)

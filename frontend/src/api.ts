@@ -143,6 +143,7 @@ export interface Motorista {
   id: number;
   nome: string;
   cpf: string | null;
+  chave: string; // valor do filtro de motorista
   ativo: boolean;
   viagens: number; // pelos documentos ou à mão
   viagens_manuais: number; // só as atribuídas à mão (impedem excluir)

@@ -92,6 +92,8 @@ export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros
           <span>Placa</span>
           <select value={filtros.placa ?? ""} onChange={(e) => muda("placa", e.target.value)}>
             <option value="">Todas</option>
+            {/* reboque ou placa sem CT-e, vinda do cadastro: não está nas opções, mas precisa aparecer escolhida */}
+            {filtros.placa && filtros.placa !== "-" && !opcoes?.placas.includes(filtros.placa) && <option value={filtros.placa}>{filtros.placa}</option>}
             {opcoes?.placas.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -104,6 +106,9 @@ export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros
           <span>Motorista</span>
           <select value={filtros.motorista ?? ""} onChange={(e) => muda("motorista", e.target.value)}>
             <option value="">Todos</option>
+            {filtros.motorista && !opcoes?.motoristas.some((m) => m.chave === filtros.motorista) && (
+              <option value={filtros.motorista}>{rotuloFiltro("motorista", filtros.motorista, opcoes)}</option>
+            )}
             {opcoes?.motoristas.map((m) => (
               <option key={m.chave} value={m.chave}>
                 {m.nome}
