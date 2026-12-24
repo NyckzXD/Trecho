@@ -95,6 +95,74 @@ export interface Viagem {
   encerrado: boolean | null;
   emitente_nome: string | null;
   arquivo_nome: string | null;
+  consumo: ConsumoViagem | null;
+}
+
+export interface ConsumoViagem {
+  /** fechada: todos os km entre tanques cheios; parcial: só uma parte; estimada: sem os km, vale a média do caminhão nos dias. */
+  situacao: "fechada" | "parcial" | "estimada" | "sem_media";
+  km_saida: number | null;
+  km_chegada: number | null;
+  km: number | null;
+  km_com_media: number;
+  media: number | null;
+  litros: number | null;
+  custo: number | null;
+  custo_km: number | null;
+  custo_faturamento: number | null; // fração; só com a média fechada
+}
+
+export type Combustivel = "diesel_s10" | "diesel_s500" | "arla" | "refrigeracao";
+export type SituacaoAbastecimento = "fecha" | "parcial" | "base" | "recomeca" | "sem_base" | "complemento" | "fora";
+
+export interface AbastecimentoEntrada {
+  veiculo_id: number;
+  motorista_id: number | null;
+  data: string;
+  km: number | null;
+  combustivel: Combustivel;
+  litros: number;
+  valor_total: number;
+  tanque_cheio: boolean;
+  falta_anterior: boolean;
+  posto: string | null;
+  cidade: string | null;
+  uf: string | null;
+  documento: string | null;
+  observacao: string | null;
+}
+
+export interface Abastecimento extends AbastecimentoEntrada {
+  id: number;
+  placa: string;
+  motorista_nome: string | null;
+  preco_litro: number;
+  situacao: SituacaoAbastecimento;
+  alertas: string[];
+  media: number | null; // do tanque cheio anterior até este
+  km_intervalo: number | null;
+}
+
+export interface TotaisConsumo {
+  abastecimentos: number;
+  litros: number; // diesel do motor
+  valor: number;
+  preco_medio: number | null;
+  outros_valor: number; // Arla e refrigeração
+  km: number; // entre tanques cheios
+  media: number | null;
+  custo_km: number | null;
+  a_conferir: number; // intervalos com alerta incluídos na média
+}
+
+export interface ListaAbastecimentos {
+  total: number;
+  itens: Abastecimento[];
+  resumo: TotaisConsumo & { com_alerta: number };
+  por_mes: (TotaisConsumo & { mes: string; placas: (TotaisConsumo & { placa: string })[] })[];
+  por_placa: (TotaisConsumo & { placa: string; descricao: string | null })[];
+  ultimos: Record<string, { km: number; data: string } | undefined>; // por id do veículo
+  opcoes: { placas: string[]; motoristas: { chave: string; nome: string }[]; postos: string[]; periodo: { inicio: string | null; fim: string | null } };
 }
 
 export interface Cte {
@@ -154,6 +222,7 @@ export interface Veiculo {
   placa: string;
   tipo: "tracao" | "reboque";
   descricao: string | null;
+  capacidade_tanque: number | null; // litros
   ativo: boolean;
   viagens: number; // pelos documentos ou à mão
   viagens_manuais: number;
@@ -168,7 +237,7 @@ export interface Atribuicao {
 }
 
 export type MotoristaEntrada = { nome: string; cpf: string | null; ativo: boolean };
-export type VeiculoEntrada = { placa: string; tipo: Veiculo["tipo"]; descricao: string | null; ativo: boolean };
+export type VeiculoEntrada = { placa: string; tipo: Veiculo["tipo"]; descricao: string | null; capacidade_tanque?: number | null; ativo: boolean };
 export type AtribuicaoEntrada = { veiculo_id: number | null; reboque_ids: number[]; motorista_id: number | null; observacao: string | null };
 
 export interface Importacao {
@@ -291,6 +360,12 @@ export const api = {
   trazerDosDocumentos: () => req<{ motoristas: number; veiculos: number }>("/api/cadastros/trazer-dos-documentos", { method: "POST" }),
   atribuir: (ref: string, a: AtribuicaoEntrada) => req<Atribuicao>(`/api/viagens/${encodeURIComponent(ref)}/atribuicao`, corpoJson("PUT", a)),
   removerAtribuicao: (ref: string) => req(`/api/viagens/${encodeURIComponent(ref)}/atribuicao`, { method: "DELETE" }),
+  abastecimentos: (f: Filtros, extra: Params = {}) => req<ListaAbastecimentos>(`/api/abastecimentos${qs({ ...f, ...extra })}`),
+  criarAbastecimento: (a: AbastecimentoEntrada) => req<Abastecimento>("/api/abastecimentos", corpoJson("POST", a)),
+  editarAbastecimento: (id: number, a: AbastecimentoEntrada) => req<Abastecimento>(`/api/abastecimentos/${id}`, corpoJson("PUT", a)),
+  excluirAbastecimento: (id: number) => req(`/api/abastecimentos/${id}`, { method: "DELETE" }),
+  informarKm: (ref: string, k: { km_saida: number; km_chegada: number | null }) => req(`/api/viagens/${encodeURIComponent(ref)}/km`, corpoJson("PUT", k)),
+  removerKm: (ref: string) => req(`/api/viagens/${encodeURIComponent(ref)}/km`, { method: "DELETE" }),
   urlExcel: (f: Filtros) => `/api/relatorios/faturamento.xlsx${qs({ ...f })}`,
   urlXmlCte: (id: number) => `/api/ctes/${id}/xml`,
   urlXmlViagem: (ref: string) => `/api/viagens/${encodeURIComponent(ref)}/xml.zip`,
@@ -299,6 +374,8 @@ export const api = {
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const moedaCurta = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const numero = new Intl.NumberFormat("pt-BR");
+const media = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const preco = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 3 });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -306,6 +383,10 @@ export const fmt = {
   moeda: (v: number | null | undefined) => (v == null ? "—" : moeda.format(v)),
   moedaCurta: (v: number | null | undefined) => (v == null ? "—" : moedaCurta.format(v)),
   numero: (v: number | null | undefined) => (v == null ? "—" : numero.format(v)),
+  media: (v: number | null | undefined) => (v == null ? "—" : media.format(v)),
+  preco: (v: number | null | undefined) => (v == null ? "—" : preco.format(v)),
+  litros: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(Math.round(v * 100) / 100)} L`),
+  km: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(v)} km`),
   pct: (v: number | null | undefined) => (v == null ? "—" : pct.format(v)),
   kg: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(Math.round(v))} kg`),
   ton: (v: number | null | undefined) => (v == null ? "—" : `${numero.format(Math.round(v / 100) / 10)} t`),
@@ -343,6 +424,13 @@ export const DIMENSAO: Record<Dimensao, string> = {
 };
 
 export const TIPO_VEICULO: Record<Veiculo["tipo"], string> = { tracao: "Tração (cavalo/caminhão)", reboque: "Reboque/semirreboque" };
+
+export const COMBUSTIVEL: Record<Combustivel, string> = {
+  diesel_s10: "Diesel S10",
+  diesel_s500: "Diesel S500",
+  arla: "Arla 32",
+  refrigeracao: "Diesel do aparelho de refrigeração",
+};
 
 export const FONTE_CTE: Record<string, string> = {
   rodo: "campos de veículo/motorista do CT-e (leiaute 3.00)",

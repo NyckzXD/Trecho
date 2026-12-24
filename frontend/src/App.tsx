@@ -5,6 +5,7 @@ import { lerRota, montarRota, type Pagina, type Rota } from "./rota";
 import Painel from "./paginas/Painel";
 import Resumos from "./paginas/Resumos";
 import Viagens from "./paginas/Viagens";
+import Abastecimentos from "./paginas/Abastecimentos";
 import Ctes from "./paginas/Ctes";
 import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
@@ -22,6 +23,7 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
   { id: "painel", rotulo: "Visão geral", filtra: true },
   { id: "resumos", rotulo: "Resumos", filtra: true },
   { id: "viagens", rotulo: "Viagens", filtra: true },
+  { id: "abastecimentos", rotulo: "Abastecimentos", filtra: false }, // tem a própria barra de filtros
   { id: "ctes", rotulo: "CT-e", filtra: true },
   { id: "cadastros", rotulo: "Motoristas e placas", filtra: false },
   { id: "importar", rotulo: "Importar XML", filtra: false },
@@ -261,6 +263,7 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
             />
           )}
           {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} aposAtribuir={aposAtribuir} />}
+          {pagina === "abastecimentos" && <Abastecimentos filtros={filtros} setFiltros={setFiltros} />}
           {pagina === "ctes" && <Ctes barra={barra} filtros={filtros} />}
           {pagina === "importar" && (
             <Importar navegar={navegar} aposMudanca={aposMudanca} />

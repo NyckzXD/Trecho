@@ -18,13 +18,15 @@ from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
 from . import analise
+from .abastecimentos import router as rotas_abastecimentos
 from .cadastros import atribuicao_json, router as rotas_cadastros
 from .autenticacao import exigir_login, get_db, router as rotas_autenticacao
 from .analise import DIMENSOES, Filtros
+from .consumo import anexar_consumo
 from .database import migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
-from .models import Atribuicao, Cte, Evento, Importacao, Mdfe, XmlArquivo
+from .models import Atribuicao, Cte, Evento, Importacao, KmViagem, Mdfe, XmlArquivo
 from .parsers.xml_fiscal import CteLido, EventoLido, MdfeLido, XmlNaoReconhecido, ler_xml
 from .vinculo import condutor_do_xml, vincular
 
@@ -38,6 +40,7 @@ migrar()
 app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0", dependencies=[Depends(exigir_login)])
 app.include_router(rotas_autenticacao)
 app.include_router(rotas_cadastros)
+app.include_router(rotas_abastecimentos)
 
 
 @app.get("/api/saude")
@@ -274,8 +277,9 @@ def excluir_importacao(imp_id: int, db: Session = Depends(get_db)):
 @app.delete("/api/dados")
 def limpar_base(db: Session = Depends(get_db)):
     db.query(Cte).update({Cte.mdfe_id: None})
-    # o cadastro de motoristas e placas fica; as atribuições eram das viagens que saem junto com os documentos
-    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo, Atribuicao):
+    # o cadastro de motoristas e placas e os abastecimentos ficam; as atribuições e os km eram das viagens que saem
+    # junto com os documentos
+    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo, Atribuicao, KmViagem):
         db.execute(delete(modelo))
     db.commit()
     return {"ok": True}
@@ -321,7 +325,8 @@ def listar_viagens(situacao: str | None = "autorizado", busca: str | None = None
                    inicio_pag: int = 0, f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
     linhas = analise.viagens(db, f, situacao or None, busca)
     total_fat = sum(v["faturamento"] for v in linhas)
-    return {"total": len(linhas), "faturamento": total_fat, "itens": linhas[inicio_pag:inicio_pag + limite]}
+    return {"total": len(linhas), "faturamento": total_fat,
+            "itens": anexar_consumo(db, linhas[inicio_pag:inicio_pag + limite])}
 
 
 @app.get("/api/viagens/{ref}")
@@ -331,6 +336,7 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
         linha = analise.viagem_romaneio(db, ref[1:])
         if not linha:
             raise HTTPException(404, "Viagem não encontrada.")
+        anexar_consumo(db, [linha])
         q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == ref[1:]).order_by(Cte.emissao, Cte.id)
         cs = list(db.scalars(q))
         nomes = {c.motorista_nome_xml for c in cs if c.motorista_nome_xml}
@@ -345,6 +351,7 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
     if not m:
         raise HTTPException(404, "Viagem não encontrada.")
     linha = next(v for v in analise.viagens(db, Filtros(), situacao=None) if v["id"] == mdfe_id)
+    anexar_consumo(db, [linha])
     lista = [analise.cte_json(c) for c in db.scalars(analise.ctes(db, Filtros(), situacao=None, mdfe_id=mdfe_id))]
     importados = {c["chave"] for c in lista}
     condutor = condutor_do_xml(db, m)

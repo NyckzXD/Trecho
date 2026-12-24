@@ -53,11 +53,19 @@ const NOMES: Partial<Record<keyof Filtros, string>> = {
   emitente: "Filial",
 };
 
-export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros; setFiltros: (f: Filtros) => void; opcoes: Opcoes | null }) {
+interface PropsBarra {
+  filtros: Filtros;
+  setFiltros: (f: Filtros) => void;
+  opcoes: Opcoes | null;
+  /** Só período, placa e motorista: os outros filtros são dos CT-e. */
+  simples?: boolean;
+}
+
+export function BarraFiltros({ filtros, setFiltros, opcoes, simples }: PropsBarra) {
   const muda = (k: keyof Filtros, v: string) => setFiltros({ ...filtros, [k]: v || undefined });
   const lista = atalhos(opcoes?.periodo.fim ?? null);
   const atual = lista.findIndex((p) => (p.inicio ?? "") === (filtros.inicio ?? "") && (p.fim ?? "") === (filtros.fim ?? ""));
-  const ativos = (Object.keys(NOMES) as (keyof Filtros)[]).filter((k) => filtros[k]);
+  const ativos = (Object.keys(NOMES) as (keyof Filtros)[]).filter((k) => filtros[k] && (!simples || k === "placa" || k === "motorista"));
 
   return (
     <section className="barra-filtros" aria-label="Filtros">
@@ -99,7 +107,7 @@ export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros
                 {p}
               </option>
             ))}
-            <option value="-">Placa não identificada</option>
+            {(!simples || filtros.placa === "-") && <option value="-">Placa não identificada</option>}
           </select>
         </label>
         <label className="campo">
@@ -116,39 +124,43 @@ export function BarraFiltros({ filtros, setFiltros, opcoes }: { filtros: Filtros
             ))}
           </select>
         </label>
-        <label className="campo">
-          <span>Cliente</span>
-          <select value={filtros.tomador ?? ""} onChange={(e) => muda("tomador", e.target.value)}>
-            <option value="">Todos</option>
-            {opcoes?.tomadores.map((m) => (
-              <option key={m.chave} value={m.chave}>
-                {m.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="campo">
-          <span>Destino</span>
-          <select value={filtros.uf_destino ?? ""} onChange={(e) => muda("uf_destino", e.target.value)}>
-            <option value="">Todas UFs</option>
-            {opcoes?.ufs_destino.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="campo campo-largo">
-          <span>Rota</span>
-          <select value={filtros.rota ?? ""} onChange={(e) => muda("rota", e.target.value)}>
-            <option value="">Todas</option>
-            {opcoes?.rotas.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!simples && (
+          <>
+            <label className="campo">
+              <span>Cliente</span>
+              <select value={filtros.tomador ?? ""} onChange={(e) => muda("tomador", e.target.value)}>
+                <option value="">Todos</option>
+                {opcoes?.tomadores.map((m) => (
+                  <option key={m.chave} value={m.chave}>
+                    {m.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo">
+              <span>Destino</span>
+              <select value={filtros.uf_destino ?? ""} onChange={(e) => muda("uf_destino", e.target.value)}>
+                <option value="">Todas UFs</option>
+                {opcoes?.ufs_destino.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo campo-largo">
+              <span>Rota</span>
+              <select value={filtros.rota ?? ""} onChange={(e) => muda("rota", e.target.value)}>
+                <option value="">Todas</option>
+                {opcoes?.rotas.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         {opcoes && opcoes.emitentes.length > 1 && (
           <label className="campo">
             <span>Filial</span>

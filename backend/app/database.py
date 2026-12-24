@@ -107,6 +107,7 @@ _COLUNAS_NOVAS = [
     ("mdfes", "origem_manual", "BOOLEAN DEFAULT FALSE"),
     ("atribuicoes", "reboque_ids", "JSON"),
     ("mdfes", "reboques_viagem", "JSON"),
+    ("veiculos", "capacidade_tanque", "INTEGER"),
 ]
 
 

@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base, BaseContas
@@ -164,6 +164,7 @@ class Veiculo(Base):
     placa: Mapped[str] = mapped_column(String(10), unique=True)  # só letras e números, maiúsculas
     tipo: Mapped[str] = mapped_column(String(10), default="tracao")  # tracao | reboque
     descricao: Mapped[str | None] = mapped_column(String(120))
+    capacidade_tanque: Mapped[int | None] = mapped_column(Integer)  # litros, somando os tanques; serve aos alertas
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -187,6 +188,43 @@ class Atribuicao(Base):
     observacao: Mapped[str | None] = mapped_column(String(255))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Abastecimento(Base):
+    """Um abastecimento de um caminhão (placa de tração do cadastro), lançado à mão."""
+
+    __tablename__ = "abastecimentos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    veiculo_id: Mapped[int] = mapped_column(ForeignKey("veiculos.id", ondelete="RESTRICT"), index=True)
+    motorista_id: Mapped[int | None] = mapped_column(ForeignKey("motoristas.id", ondelete="RESTRICT"), index=True)
+    data: Mapped[date] = mapped_column(Date, index=True)
+    km: Mapped[int | None] = mapped_column(Integer)  # hodômetro; só falta em Arla e refrigeração
+    combustivel: Mapped[str] = mapped_column(String(20))  # ver consumo.COMBUSTIVEIS
+    litros: Mapped[Decimal] = mapped_column(Peso)
+    valor_total: Mapped[Decimal] = mapped_column(Dinheiro)
+    tanque_cheio: Mapped[bool] = mapped_column(Boolean, default=True)
+    falta_anterior: Mapped[bool] = mapped_column(Boolean, default=False)  # houve outro antes que não foi lançado
+    posto: Mapped[str | None] = mapped_column(String(120))
+    cidade: Mapped[str | None] = mapped_column(String(100))
+    uf: Mapped[str | None] = mapped_column(String(2))
+    documento: Mapped[str | None] = mapped_column(String(60))  # número da nota ou do cupom
+    observacao: Mapped[str | None] = mapped_column(String(255))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class KmViagem(Base):
+    """Hodômetro na saída e na chegada de uma viagem, identificada como em Atribuicao."""
+
+    __tablename__ = "km_viagens"
+    __table_args__ = (UniqueConstraint("tipo", "referencia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio
+    referencia: Mapped[str] = mapped_column(String(60))
+    km_saida: Mapped[int] = mapped_column(Integer)
+    km_chegada: Mapped[int | None] = mapped_column(Integer)
 
 
 class Usuario(BaseContas):

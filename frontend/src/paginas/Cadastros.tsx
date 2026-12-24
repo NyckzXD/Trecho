@@ -195,6 +195,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
                 <th>Placa</th>
                 <th>Tipo</th>
                 <th>Descrição</th>
+                <th className="num">Tanque</th>
                 <th className="num">Viagens atribuídas</th>
                 <th>Situação</th>
                 <th className="col-acao">Ações</th>
@@ -213,6 +214,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
                   </td>
                   <td className="nowrap">{TIPO_VEICULO[v.tipo]}</td>
                   <td>{v.descricao ?? <span className="mudo">—</span>}</td>
+                  <td className="num nowrap">{v.capacidade_tanque ? fmt.litros(v.capacidade_tanque) : <span className="mudo">—</span>}</td>
                   <td className="num">{v.viagens}</td>
                   <td>{v.ativo ? "Ativa" : <span className="mudo">Desativada</span>}</td>
                   <td className="col-acao">
