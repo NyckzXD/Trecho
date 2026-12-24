@@ -99,21 +99,20 @@ export interface Viagem {
 }
 
 export interface ConsumoViagem {
-  /** fechada: todos os km entre tanques cheios; parcial: só uma parte; estimada: sem os km, vale a média do caminhão nos dias. */
-  situacao: "fechada" | "parcial" | "estimada" | "sem_media";
+  /** Pela média do caminhão no mês da saída. calculada: com os km, tem litros e custo; sem_km: só a média. */
+  situacao: "calculada" | "sem_km" | "sem_media";
+  mes: string | null;
   km_saida: number | null;
   km_chegada: number | null;
   km: number | null;
-  km_com_media: number;
   media: number | null;
   litros: number | null;
   custo: number | null;
   custo_km: number | null;
-  custo_faturamento: number | null; // fração; só com a média fechada
+  custo_faturamento: number | null; // fração
 }
 
 export type Combustivel = "diesel_s10" | "diesel_s500" | "arla" | "refrigeracao";
-export type SituacaoAbastecimento = "fecha" | "parcial" | "base" | "recomeca" | "sem_base" | "complemento" | "fora";
 
 export interface AbastecimentoEntrada {
   veiculo_id: number;
@@ -123,8 +122,6 @@ export interface AbastecimentoEntrada {
   combustivel: Combustivel;
   litros: number;
   preco_litro: number;
-  tanque_cheio: boolean;
-  falta_anterior: boolean;
   posto: string | null;
   cidade: string | null;
   uf: string | null;
@@ -137,10 +134,7 @@ export interface Abastecimento extends AbastecimentoEntrada {
   placa: string;
   motorista_nome: string | null;
   valor_total: number; // litros × preço, calculado pelo servidor
-  situacao: SituacaoAbastecimento;
   alertas: string[];
-  media: number | null; // do tanque cheio anterior até este
-  km_intervalo: number | null;
 }
 
 export interface TotaisConsumo {
@@ -149,10 +143,11 @@ export interface TotaisConsumo {
   valor: number;
   preco_medio: number | null;
   outros_valor: number; // Arla e refrigeração
-  km: number; // entre tanques cheios
+  km: number; // do primeiro ao último km de cada placa no período
   media: number | null;
   custo_km: number | null;
-  a_conferir: number; // intervalos com alerta incluídos na média
+  placas_sem_media: number; // sem dois km diferentes no período: fora da média
+  a_conferir: number; // placas com km fora de ordem ou média impossível
 }
 
 export interface ListaAbastecimentos {

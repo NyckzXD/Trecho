@@ -111,6 +111,9 @@ _COLUNAS_NOVAS = [
     ("abastecimentos", "preco_litro", "NUMERIC(9, 4)"),
 ]
 
+# Colunas que o sistema deixou de usar e que, por serem obrigatórias, impediriam gravar linhas novas.
+_COLUNAS_REMOVIDAS = [("abastecimentos", "tanque_cheio"), ("abastecimentos", "falta_anterior")]
+
 
 def _acrescentar_colunas(eng: Engine, schema: str | None) -> None:
     insp = inspect(eng)
@@ -122,9 +125,19 @@ def _acrescentar_colunas(eng: Engine, schema: str | None) -> None:
                 con.execute(text(f"ALTER TABLE {prefixo}{tabela} ADD COLUMN {coluna} {tipo}"))
 
 
+def _remover_colunas(eng: Engine, schema: str | None) -> None:
+    insp = inspect(eng)
+    prefixo = f'"{schema}".' if schema else ""
+    with eng.begin() as con:
+        for tabela, coluna in _COLUNAS_REMOVIDAS:
+            if coluna in {c["name"] for c in insp.get_columns(tabela, schema=schema)}:
+                con.execute(text(f"ALTER TABLE {prefixo}{tabela} DROP COLUMN {coluna}"))
+
+
 def _migrar_dados(eng: Engine, schema: str | None) -> None:
     Base.metadata.create_all(eng)
     _acrescentar_colunas(eng, schema)
+    _remover_colunas(eng, schema)
 
 
 def migrar() -> None:

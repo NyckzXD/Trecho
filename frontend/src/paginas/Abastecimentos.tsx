@@ -6,7 +6,6 @@ import {
   type Abastecimento,
   type Filtros,
   type Opcoes,
-  type SituacaoAbastecimento,
   type TotaisConsumo,
 } from "../api";
 import { Carregando, Recarregavel } from "../Carregamento";
@@ -35,34 +34,6 @@ const ABAS = {
 };
 type Aba = keyof typeof ABAS;
 
-/** Por que um abastecimento não tem média própria. */
-const SEM_MEDIA: Record<
-  Exclude<SituacaoAbastecimento, "fecha">,
-  [string, string]
-> = {
-  base: [
-    "base",
-    "Primeiro tanque cheio da placa: a média começa a contar daqui.",
-  ],
-  recomeca: [
-    "recomeçou",
-    "A conta foi interrompida (km menor ou abastecimento faltando) e recomeça neste tanque cheio.",
-  ],
-  parcial: [
-    "parcial",
-    "Não encheu o tanque: os litros entram na média do próximo tanque cheio.",
-  ],
-  sem_base: [
-    "sem base",
-    "Veio antes do primeiro tanque cheio: não dá para calcular média.",
-  ],
-  complemento: [
-    "mesma parada",
-    "Mesmo km do abastecimento anterior: os litros foram somados à média dele.",
-  ],
-  fora: ["—", "Não entra na média de km/L."],
-};
-
 const COLUNAS = (
   <>
     <th className="num">Abastec.</th>
@@ -86,7 +57,7 @@ const celulas = (t: TotaisConsumo) => (
       {t.a_conferir > 0 && (
         <div
           className="txt-alerta pequeno"
-          title="Inclui abastecimentos com alerta: veja em Lançamentos"
+          title="Placas com km fora de ordem ou média fora do possível: veja em Lançamentos"
         >
           {t.a_conferir} a conferir
         </div>
@@ -182,8 +153,8 @@ function PorViagem({ filtros }: { filtros: Filtros }) {
         />
       )}
       <p className="mudo pequeno rodape">
-        Clique numa viagem para informar os km de saída e chegada. Sem eles, a
-        média é estimada pela do caminhão naqueles dias.
+        Clique numa viagem para informar os km de saída e chegada. A média é
+        a do caminhão no mês da saída.
       </p>
       <DetalheViagem
         id={aberta}
@@ -271,7 +242,7 @@ export default function Abastecimentos({
     <>
       <Cabecalho
         titulo="Abastecimentos"
-        sub="A média é calculada entre os abastecimentos: km rodados ÷ todos os litros colocados no caminho."
+        sub="A média é do período filtrado: do primeiro ao último km de cada placa ÷ todos os litros de diesel."
         acoes={
           <>
             {!vazia && <BotaoExportar href={api.urlExcel(filtros)} />}
@@ -311,8 +282,14 @@ export default function Abastecimentos({
               valor={r.media != null ? `${fmt.media(r.media)} km/L` : "—"}
               detalhe={
                 r.km
-                  ? `${fmt.km(r.km)} entre tanques cheios${r.a_conferir ? ` · inclui ${r.a_conferir} a conferir` : ""}`
-                  : "falta um segundo tanque cheio"
+                  ? [
+                      `${fmt.km(r.km)} no período`,
+                      r.placas_sem_media && `${r.placas_sem_media} placa(s) sem média`,
+                      r.a_conferir && `${r.a_conferir} a conferir`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "precisa de dois km da mesma placa no período"
               }
             />
             <Kpi
@@ -373,7 +350,6 @@ export default function Abastecimentos({
                         <th>Combustível</th>
                         <th className="num">Litros</th>
                         <th className="num">Valor</th>
-                        <th className="num">Média km/L</th>
                         <th style={{ minWidth: "11rem" }}>Posto</th>
                         <th>Motorista</th>
                         <th className="col-acao">Ações</th>
@@ -392,25 +368,6 @@ export default function Abastecimentos({
                             <div className="mudo pequeno">
                               {fmt.preco(a.preco_litro)}/L
                             </div>
-                          </td>
-                          <td className="num nowrap">
-                            {a.situacao === "fecha" ? (
-                              <>
-                                <span className="forte">
-                                  {fmt.media(a.media)}
-                                </span>
-                                <div className="mudo pequeno">
-                                  {fmt.km(a.km_intervalo)}
-                                </div>
-                              </>
-                            ) : (
-                              <span
-                                className="mudo"
-                                title={SEM_MEDIA[a.situacao][1]}
-                              >
-                                {SEM_MEDIA[a.situacao][0]}
-                              </span>
-                            )}
                           </td>
                           <td>
                             {a.posto ?? <span className="mudo">—</span>}
@@ -504,9 +461,8 @@ export default function Abastecimentos({
                 </div>
               )}
               <p className="mudo pequeno rodape">
-                Os km e a média contam no mês em que o tanque foi enchido de
-                novo. Litros e valor são os abastecidos no mês, por isso a
-                divisão de um pelo outro pode não bater com a média.
+                Cada mês conta do primeiro ao último km lançado nele. Placa com
+                um só km no mês fica sem média e fora da média da frota.
               </p>
             </>
           )}

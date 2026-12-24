@@ -54,8 +54,6 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
   const [combustivel, setCombustivel] = useState<Combustivel>(inicial?.combustivel ?? "diesel_s10");
   const [litros, setLitros] = useState(escrever(inicial?.litros, 3));
   const [preco, setPreco] = useState(escrever(inicial?.preco_litro, 4));
-  const [cheio, setCheio] = useState(inicial?.tanque_cheio ?? true);
-  const [falta, setFalta] = useState(inicial?.falta_anterior ?? false);
   const [posto, setPosto] = useState(inicial?.posto ?? "");
   const [cidade, setCidade] = useState(inicial?.cidade ?? "");
   const [uf, setUf] = useState(inicial?.uf ?? "");
@@ -88,8 +86,6 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
       combustivel,
       litros: nLitros,
       preco_litro: nPreco,
-      tanque_cheio: cheio,
-      falta_anterior: falta,
       posto,
       cidade,
       uf: uf || null,
@@ -103,8 +99,6 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
         // o próximo costuma ser do mesmo caminhão: ficam placa, motorista, combustível e data
         setVeiculo(veiculoId);
         for (const limpar of [setKm, setLitros, setPreco, setPosto, setCidade, setUf, setDocumento, setObservacao]) limpar("");
-        setCheio(true);
-        setFalta(false);
         setSalvo(`Lançado: ${a.placa}, ${fmt.data(a.data)}, ${fmt.litros(a.litros)}.${a.alertas.length ? ` Atenção: ${a.alertas.join(" ")}` : ""}`);
         // volta ao topo, onde estão a confirmação, a placa e a data
         const campoKm = document.getElementById(`${id}-km`);
@@ -201,21 +195,6 @@ export function FormAbastecimento({ inicial, placa, ultimos, postos, aoSalvar, a
         <span>Valor total</span>
         <output htmlFor={`${id}-litros ${id}-preco`}>{fmt.moeda(total)}</output>
       </div>
-      {doMotor && (
-        <>
-          <label className="check">
-            <input type="checkbox" checked={cheio} onChange={(e) => setCheio(e.target.checked)} /> Encheu o tanque
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={falta} onChange={(e) => setFalta(e.target.checked)} /> Faltou lançar um abastecimento antes deste
-          </label>
-          {(!cheio || falta) && (
-            <p className="mudo pequeno">
-              {falta ? "A média recomeça a partir do próximo tanque cheio, para não sair errada." : "Os litros entram na média quando o próximo tanque cheio for lançado."}
-            </p>
-          )}
-        </>
-      )}
       <label className="campo" htmlFor={`${id}-posto`}>
         Posto
         <input id={`${id}-posto`} type="text" list={`${id}-postos`} value={posto} onChange={(e) => setPosto(e.target.value)} maxLength={120} autoComplete="off" />

@@ -19,8 +19,8 @@ KG = '#,##0" kg"'
 KM = "#,##0"
 LITROS = "#,##0.00"
 MEDIA = "0.00"
-_SITUACAO_CONSUMO = {"fechada": "fechada", "parcial": "parcial", "estimada": "estimada (sem km da viagem)",
-                     "sem_media": "sem média"}
+_SITUACAO_CONSUMO = {"calculada": "média do caminhão no mês", "sem_km": "média do mês (sem km da viagem)",
+                     "sem_media": "sem média no mês"}
 
 _ABAS = [
     ("placa", "Por placa", "Placa"),
@@ -65,35 +65,35 @@ def _abas_consumo(wb: Workbook, db: Session, f: Filtros) -> None:
     c = Consumo(db)
     if not c.lista:
         return
-    itens, intervalos = c.filtrar(f)
-    colunas = [("Abastecimentos", 15), ("Litros", 12), ("Diesel", 15), ("Preço médio/L", 14), ("Km entre tanques cheios", 23),
+    itens = c.filtrar(f)
+    colunas = [("Abastecimentos", 15), ("Litros", 12), ("Diesel", 15), ("Preço médio/L", 14), ("Km rodados", 12),
                ("Média km/L", 12), ("Diesel por km", 14), ("Arla e refrigeração", 19)]
     campos = ("abastecimentos", "litros", "valor", "preco_medio", "km", "media", "custo_km", "outros_valor")
     formatos = (KM, LITROS, MOEDA, MOEDA, KM, MEDIA, MOEDA, MOEDA)
 
     aba = wb.create_sheet("Consumo por mês")
     _cabecalho(aba, [("Mês", 10), ("Placa", 10), *colunas])
-    for m in c.por_mes(itens, intervalos):
+    for m in c.por_mes(itens):
         for p in m["placas"]:
             aba.append([m["mes"], p["placa"], *(p[k] for k in campos)])
     _formatar(aba, {i: x for i, x in enumerate(formatos, start=3)})
 
     aba = wb.create_sheet("Consumo por placa")
     _cabecalho(aba, [("Placa", 10), ("Descrição", 24), *colunas])
-    for p in c.por_placa(itens, intervalos):
+    for p in c.por_placa(itens):
         aba.append([p["placa"], p["descricao"], *(p[k] for k in campos)])
     _formatar(aba, {i: x for i, x in enumerate(formatos, start=3)})
 
     aba = wb.create_sheet("Abastecimentos")
     _cabecalho(aba, [("Data", 12), ("Placa", 10), ("Motorista", 28), ("Km", 11), ("Combustível", 22), ("Litros", 11),
-                     ("Preço/L", 10), ("Valor", 14), ("Tanque cheio", 13), ("Média km/L", 12), ("Posto", 28), ("Cidade", 20),
+                     ("Preço/L", 10), ("Valor", 14), ("Posto", 28), ("Cidade", 20),
                      ("UF", 5), ("Nota/cupom", 14), ("Observação", 30), ("Alertas", 50)])
     for a in itens:
         j = c.json(a)
         aba.append([a.data, j["placa"], j["motorista_nome"], j["km"], COMBUSTIVEIS[a.combustivel], j["litros"],
-                    j["preco_litro"], j["valor_total"], "sim" if a.tanque_cheio else "não", j["media"], a.posto, a.cidade,
+                    j["preco_litro"], j["valor_total"], a.posto, a.cidade,
                     a.uf, a.documento, a.observacao, " ".join(j["alertas"])])
-    _formatar(aba, {1: "DD/MM/YYYY", 4: KM, 6: LITROS, 7: '"R$" 0.000', 8: MOEDA, 10: MEDIA})
+    _formatar(aba, {1: "DD/MM/YYYY", 4: KM, 6: LITROS, 7: '"R$" 0.000', 8: MOEDA})
 
 
 def relatorio(db: Session, f: Filtros) -> bytes:

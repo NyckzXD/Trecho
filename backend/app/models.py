@@ -204,8 +204,6 @@ class Abastecimento(Base):
     litros: Mapped[Decimal] = mapped_column(Peso)
     preco_litro: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))  # None: lançado quando só se digitava o total
     valor_total: Mapped[Decimal] = mapped_column(Dinheiro)  # litros × preço, calculado ao salvar
-    tanque_cheio: Mapped[bool] = mapped_column(Boolean, default=True)
-    falta_anterior: Mapped[bool] = mapped_column(Boolean, default=False)  # houve outro antes que não foi lançado
     posto: Mapped[str | None] = mapped_column(String(120))
     cidade: Mapped[str | None] = mapped_column(String(100))
     uf: Mapped[str | None] = mapped_column(String(2))

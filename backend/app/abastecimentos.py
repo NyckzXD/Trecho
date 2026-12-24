@@ -35,8 +35,6 @@ class AbastecimentoEntrada(BaseModel):
     combustivel: str = "diesel_s10"
     litros: Decimal
     preco_litro: Decimal  # o valor total é calculado aqui: litros × preço
-    tanque_cheio: bool = True
-    falta_anterior: bool = False
     posto: str | None = None
     cidade: str | None = None
     uf: str | None = None
@@ -87,8 +85,8 @@ def _validar(db: Session, d: AbastecimentoEntrada, atual: Abastecimento | None =
     if uf and uf not in UFS:
         raise HTTPException(400, "UF inválida.")
     campos = dict(veiculo_id=v.id, motorista_id=d.motorista_id, data=d.data, km=d.km, combustivel=d.combustivel,
-                  litros=litros, preco_litro=preco, valor_total=valor, tanque_cheio=motor and d.tanque_cheio,
-                  falta_anterior=motor and d.falta_anterior, posto=_texto(d.posto, 120), cidade=_texto(d.cidade, 100),
+                  litros=litros, preco_litro=preco, valor_total=valor,
+                  posto=_texto(d.posto, 120), cidade=_texto(d.cidade, 100),
                   uf=uf, documento=_texto(d.documento, 60), observacao=_texto(d.observacao, 255))
     iguais = db.scalars(select(Abastecimento).where(
         Abastecimento.veiculo_id == v.id, Abastecimento.data == d.data, Abastecimento.combustivel == d.combustivel))
@@ -103,7 +101,7 @@ def listar(inicio: date | None = None, fim: date | None = None, placa: str | Non
            so_alertas: bool = False, limite: int = Query(50, ge=1, le=1000), inicio_pag: int = Query(0, ge=0),
            db: Session = Depends(get_db)):
     c = Consumo(db)
-    itens, intervalos = c.filtrar(Filtros(inicio, fim, placa or None, motorista or None))
+    itens = c.filtrar(Filtros(inicio, fim, placa or None, motorista or None))
     com_alerta = [a for a in itens if c.alertas.get(a.id)]
     lista = com_alerta if so_alertas else itens
     datas = [a.data for a in c.lista]
@@ -111,8 +109,8 @@ def listar(inicio: date | None = None, fim: date | None = None, placa: str | Non
     usados = {a.motorista_id for a in c.lista if a.motorista_id}
     return {
         "total": len(lista), "itens": [c.json(a) for a in lista[inicio_pag:inicio_pag + limite]],
-        "resumo": {**c.totais(itens, intervalos), "com_alerta": len(com_alerta)},
-        "por_mes": c.por_mes(itens, intervalos), "por_placa": c.por_placa(itens, intervalos),
+        "resumo": {**c.totais(itens), "com_alerta": len(com_alerta)},
+        "por_mes": c.por_mes(itens), "por_placa": c.por_placa(itens),
         "ultimos": c.ultimos(),
         "opcoes": {
             "placas": sorted({c.veiculos[a.veiculo_id].placa for a in c.lista}),

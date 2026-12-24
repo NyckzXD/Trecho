@@ -4,19 +4,18 @@ import { Faixas } from "../Carregamento";
 import { digitarKm, lerKm } from "./FormAbastecimento";
 
 const EXPLICACAO: Record<Consumo["situacao"], string> = {
-  fechada: "Todos os km da viagem estão entre tanques cheios.",
-  parcial: "Só parte dos km da viagem está entre tanques cheios. A média pode mudar quando o próximo tanque cheio for lançado.",
-  estimada: "Média do caminhão nos dias da viagem. Informe os km de saída e chegada para ter a da viagem.",
-  sem_media: "Ainda não há dois tanques cheios lançados que cubram esta viagem.",
+  calculada: "Média do caminhão no mês da saída, aplicada aos km da viagem. Muda conforme os lançamentos do mês.",
+  sem_km: "Média do caminhão no mês da saída. Informe os km de saída e chegada para ter os litros e o custo da viagem.",
+  sem_media: "A placa ainda não tem dois abastecimentos com km diferentes no mês da saída.",
 };
 
-/** Média da viagem numa célula de tabela, com a ressalva embaixo quando ela não é definitiva. */
+/** Média da viagem numa célula de tabela, com a ressalva embaixo de que ela é a do mês. */
 export function MediaViagem({ c }: { c: Consumo | null }) {
   if (!c || c.media == null) return <span className="mudo">—</span>;
   return (
     <span title={EXPLICACAO[c.situacao]}>
       {fmt.media(c.media)}
-      {c.situacao !== "fechada" && <div className="mudo pequeno">{c.situacao}</div>}
+      <div className="mudo pequeno">do mês</div>
     </span>
   );
 }
@@ -114,8 +113,7 @@ export function ConsumoViagem({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () =>
             <dt>Média</dt>
             <dd>
               {c.media != null ? <strong>{fmt.media(c.media)} km/L</strong> : "—"}
-              {c.situacao !== "fechada" && c.media != null && <span className="mudo"> · {c.situacao}</span>}
-              {c.situacao === "parcial" && <span className="mudo"> ({fmt.numero(c.km_com_media)} de {fmt.km(c.km)})</span>}
+              {c.media != null && <span className="mudo"> · do mês</span>}
             </dd>
             {c.custo != null && (
               <>
@@ -130,7 +128,7 @@ export function ConsumoViagem({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () =>
               </>
             )}
           </dl>
-          {c.situacao !== "fechada" && <p className="mudo pequeno">{EXPLICACAO[c.situacao]}</p>}
+          <p className="mudo pequeno">{EXPLICACAO[c.situacao]}</p>
         </>
       )}
       {!c && !editando && (
