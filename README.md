@@ -99,21 +99,17 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 
 ## Como a média de consumo é calculada
 
-- **Média (km/L)** = km entre dois tanques cheios ÷ todos os litros de diesel colocados depois do primeiro (os parciais e
-  o que encheu de novo). O primeiro tanque cheio de cada placa é só a base.
-- **Abastecimento parcial** não tem média própria: os litros entram no próximo tanque cheio. Dois lançamentos com o mesmo
-  km (duas bombas na mesma parada) contam como um.
-- **Quando a conta recomeça**: km menor que o anterior, ou "Faltou lançar um abastecimento antes deste".
+- **Média (km/L)** = por placa, com os abastecimentos do período filtrado: (último km − primeiro km) ÷ todos os litros de
+  diesel do período, inclusive os do primeiro abastecimento. Filtrando outubro, a média é a de outubro.
+- A placa precisa de dois km diferentes no período. Sem isso, fica sem média e fora da média da frota.
+- **Várias placas**: soma dos km ÷ soma dos litros, não a média das médias.
+- **Por mês**: a mesma conta, só com os abastecimentos de cada mês.
+- **Por viagem**: vale a média do caminhão no mês da saída. Com os km de saída e chegada (informados no detalhe da viagem),
+  ela também tem os litros e o custo do diesel.
 - **Arla e diesel do aparelho de refrigeração** somam no gasto, mas não no km/L.
-- **Por mês**: o intervalo conta no mês em que o tanque foi enchido de novo. A média de várias placas ou meses é a soma dos
-  km ÷ a soma dos litros, não a média das médias.
-- **Por viagem**: com os km de saída e chegada (informados no detalhe da viagem), ela recebe de cada intervalo os litros e o
-  custo proporcionais aos seus km. É *fechada* se todos os km estão entre tanques cheios e *parcial* se só uma parte está.
-  Sem os km, é *estimada*: a média do caminhão naqueles dias. Viagens dentro do mesmo intervalo têm a mesma média.
-- **Alertas** (não impedem salvar): km menor que o anterior, litros acima da capacidade do tanque cadastrada na placa, média
-  fora de 0,5 a 15 km/L, ou 25% distante do normal da placa (mediana, a partir de 3 outros intervalos). A média de um grupo
-  que inclui algum deles mostra "a conferir".
-- **Filtro de motorista**: só entram na média os intervalos em que ele fez todos os abastecimentos.
+- **Alertas** (não impedem salvar): km menor que o anterior e litros acima da capacidade do tanque cadastrada na placa.
+  "A conferir" marca as placas com km fora de ordem ou média fora de 0,5 a 15 km/L.
+- **Filtro de motorista**: contam só os trechos entre abastecimentos seguidos dele na mesma placa.
 - "Limpar a base" mantém os abastecimentos e apaga os km das viagens, junto com as atribuições.
 
 ## Telas
