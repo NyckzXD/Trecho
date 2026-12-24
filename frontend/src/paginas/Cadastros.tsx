@@ -163,7 +163,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
                       >
                         {m.ativo ? "Desativar" : "Ativar"}
                       </button>
-                      {m.viagens === 0 && (
+                      {m.viagens_manuais === 0 && (
                         <button
                           className="btn pequeno perigo"
                           onClick={() => agir(() => api.excluirMotorista(m.id), `Excluir o motorista ${m.nome} do cadastro?`)}
@@ -219,7 +219,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
                       >
                         {v.ativo ? "Desativar" : "Ativar"}
                       </button>
-                      {v.viagens === 0 && (
+                      {v.viagens_manuais === 0 && (
                         <button
                           className="btn pequeno perigo"
                           onClick={() => agir(() => api.excluirVeiculo(v.id), `Excluir a placa ${v.placa} do cadastro?`)}
@@ -238,7 +238,7 @@ export default function Cadastros({ aposMudanca }: { aposMudanca: () => void }) 
       )}
       {(listaMot.length > 0 || listaVei.length > 0) && (
         <p className="mudo pequeno rodape">
-          Quem está atribuído a alguma viagem não pode ser excluído: desative para tirar da lista de escolha sem mexer nas viagens já atribuídas.
+          As viagens atribuídas somam as que vêm dos documentos e as atribuídas à mão. Quem está atribuído à mão a alguma viagem não pode ser excluído: desative para tirar da lista de escolha sem mexer nas viagens já atribuídas.
         </p>
       )}
 

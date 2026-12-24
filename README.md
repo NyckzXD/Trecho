@@ -105,7 +105,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 | Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
 | Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
-| Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Quem está atribuído a viagens não é excluído, só desativado |
+| Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Mostra em quantas viagens cada um está, pelos documentos ou à mão. Quem está atribuído à mão a viagens não é excluído, só desativado |
 | Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados                                                                                                        |
 | Histórico    | Importações feitas, com opção de excluir uma ou limpar tudo                                                                                                                                 |
 
@@ -135,7 +135,7 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/ctes`                         | CT-e (`situacao=valido` por padrão)                                                                                       |
 | GET    | `/api/ctes/{id}/xml`                | XML original do CT-e                                                                                                      |
 | GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>` ou `R<romaneio>`)                                          |
-| GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído responde 409)                                       |
+| GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído à mão responde 409)                                       |
 | POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
 | PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |

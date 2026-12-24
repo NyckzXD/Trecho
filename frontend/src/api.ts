@@ -144,7 +144,8 @@ export interface Motorista {
   nome: string;
   cpf: string | null;
   ativo: boolean;
-  viagens: number; // viagens com este motorista atribuído à mão
+  viagens: number; // pelos documentos ou à mão
+  viagens_manuais: number; // só as atribuídas à mão (impedem excluir)
 }
 
 export interface Veiculo {
@@ -153,7 +154,8 @@ export interface Veiculo {
   tipo: "tracao" | "reboque";
   descricao: string | null;
   ativo: boolean;
-  viagens: number;
+  viagens: number; // pelos documentos ou à mão
+  viagens_manuais: number;
 }
 
 export interface Atribuicao {

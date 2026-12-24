@@ -6,6 +6,7 @@ continua valendo depois de reimportar. A viagem é guardada pela chave do MDF-e 
 
 import re
 import unicodedata
+from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from .autenticacao import get_db
 from .models import Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
 from .validacao import apenas_alfanum, cpf_valido
-from .vinculo import AUTORIZADO, EVENTO_OK, INCLUSAO_CONDUTOR, vincular
+from .vinculo import AUTORIZADO, EVENTO_OK, INCLUSAO_CONDUTOR, atribuicoes, vincular
 
 router = APIRouter(prefix="/api")
 
@@ -63,11 +64,12 @@ class MotoristaEntrada(BaseModel):
 
 
 def _uso(db: Session, coluna) -> dict[int, int]:
+    """Em quantas viagens cada cadastro está atribuído à mão. É o que impede excluir."""
     return dict(db.execute(select(coluna, func.count()).where(coluna.is_not(None)).group_by(coluna)).all())
 
 
 def _uso_veiculos(db: Session) -> dict[int, int]:
-    """Em quantas viagens cada placa está atribuída, como tração ou como reboque."""
+    """Em quantas viagens cada placa está atribuída à mão, como tração ou como reboque."""
     uso = _uso(db, Atribuicao.veiculo_id)
     for ids in db.scalars(select(Atribuicao.reboque_ids)):
         for i in set(ids or []):
@@ -75,19 +77,81 @@ def _uso_veiculos(db: Session) -> dict[int, int]:
     return uso
 
 
-def motorista_json(m: Motorista, viagens: int = 0) -> dict:
-    return {"id": m.id, "nome": m.nome, "cpf": m.cpf, "ativo": m.ativo, "viagens": viagens}
+def _viagens_motoristas(db: Session) -> dict[int, int]:
+    """Em quantas viagens cada motorista está, pelos documentos ou à mão (a atribuição manual substitui o documento).
+
+    Viagem: MDF-e autorizado ou romaneio com CT-e válido, como na tela Viagens.
+    """
+    por_cpf: dict[str, int] = {}
+    por_nome: dict[str, int] = {}  # para quem vem sem CPF: prefere o cadastro com CPF, como o vínculo
+    sem_cpf: dict[str, int] = {}
+    for m in sorted(db.scalars(select(Motorista)), key=lambda m: (m.cpf is None, m.id)):
+        por_nome.setdefault(_nome_chave(m.nome), m.id)
+        if m.cpf:
+            por_cpf[m.cpf] = m.id
+        else:
+            sem_cpf.setdefault(_nome_chave(m.nome), m.id)
+
+    def achar(nome: str | None, cpf: str | None) -> int | None:
+        if cpf in por_cpf:
+            return por_cpf[cpf]
+        return (sem_cpf if cpf else por_nome).get(_nome_chave(nome or ""))
+
+    manuais = {(a.tipo, a.referencia): a.motorista_id
+               for a in db.scalars(select(Atribuicao).where(Atribuicao.motorista_id.is_not(None)))}
+    viagens: set[tuple[int | None, str]] = set()
+    com_manual: set[str] = set()
+    for id_, chave, nome, cpf in db.execute(select(Mdfe.id, Mdfe.chave, Mdfe.motorista_nome, Mdfe.motorista_cpf)
+                                            .where(Mdfe.situacao == "autorizado")):
+        manual = manuais.get(("mdfe", chave))
+        if manual:
+            com_manual.add(f"M{id_}")
+        viagens.add((manual or achar(nome, cpf), f"M{id_}"))
+    # os CT-e trazem o motorista dos romaneios e o das viagens em que o MDF-e não informa condutor
+    for viagem, romaneio, nome, chave in db.execute(
+            select(Cte.viagem_chave, Cte.romaneio, Cte.motorista_nome, Cte.motorista_chave)
+            .where(Cte.situacao == "valido", Cte.viagem_chave.is_not(None)).distinct()):
+        if viagem in com_manual:
+            continue
+        manual = manuais.get(("romaneio", romaneio)) if viagem.startswith("R") else None
+        cpf = chave if chave != _nome_chave(nome or "") else None
+        viagens.add((manual or achar(nome, cpf), viagem))
+    return Counter(i for i, _ in viagens if i is not None)
 
 
-def veiculo_json(v: Veiculo, viagens: int = 0) -> dict:
-    return {"id": v.id, "placa": v.placa, "tipo": v.tipo, "descricao": v.descricao, "ativo": v.ativo, "viagens": viagens}
+def _viagens_veiculos(db: Session) -> dict[str, int]:
+    """Placa -> em quantas viagens ela está, como tração ou reboque, pelos documentos ou à mão."""
+    viagens: set[tuple[str, str]] = set()
+    for id_, placa, placa_xml, reboques, reboques_xml in db.execute(
+            select(Mdfe.id, Mdfe.placa_viagem, Mdfe.placa, Mdfe.reboques_viagem, Mdfe.reboques)
+            .where(Mdfe.situacao == "autorizado")):
+        for p in [placa or placa_xml, *((reboques if reboques is not None else reboques_xml) or [])]:
+            viagens.add((apenas_alfanum(p), f"M{id_}"))
+    manuais = atribuicoes(db)
+    for romaneio, placa in db.execute(
+            select(Cte.romaneio, Cte.placa)
+            .where(Cte.situacao == "valido", Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None)).distinct()):
+        for p in [placa, *manuais.get(("romaneio", romaneio), (None, [], None))[1]]:
+            viagens.add((apenas_alfanum(p), f"R{romaneio}"))
+    return Counter(p for p, _ in viagens if p)
+
+
+def motorista_json(m: Motorista, viagens: int = 0, manuais: int = 0) -> dict:
+    """viagens: total (documentos e à mão); viagens_manuais: só as atribuídas à mão."""
+    return {"id": m.id, "nome": m.nome, "cpf": m.cpf, "ativo": m.ativo, "viagens": viagens, "viagens_manuais": manuais}
+
+
+def veiculo_json(v: Veiculo, viagens: int = 0, manuais: int = 0) -> dict:
+    return {"id": v.id, "placa": v.placa, "tipo": v.tipo, "descricao": v.descricao, "ativo": v.ativo,
+            "viagens": viagens, "viagens_manuais": manuais}
 
 
 @router.get("/motoristas")
 def listar_motoristas(db: Session = Depends(get_db)):
-    uso = _uso(db, Atribuicao.motorista_id)
+    viagens, uso = _viagens_motoristas(db), _uso(db, Atribuicao.motorista_id)
     lista = db.scalars(select(Motorista)).all()
-    return [motorista_json(m, uso.get(m.id, 0)) for m in sorted(lista, key=lambda m: _nome_chave(m.nome))]
+    return [motorista_json(m, viagens.get(m.id, 0), uso.get(m.id, 0))
+            for m in sorted(lista, key=lambda m: _nome_chave(m.nome))]
 
 
 def _conferir_motorista(db: Session, nome: str, cpf: str | None, ignorar_id: int | None = None) -> None:
@@ -106,7 +170,7 @@ def criar_motorista(dados: MotoristaEntrada, db: Session = Depends(get_db)):
     db.add(m)
     db.commit()
     vincular(db)  # o CPF cadastrado pode unificar motoristas que vêm só com o nome nos CT-e
-    return motorista_json(m)
+    return motorista_json(m, _viagens_motoristas(db).get(m.id, 0))
 
 
 @router.put("/motoristas/{motorista_id}")
@@ -119,7 +183,7 @@ def editar_motorista(motorista_id: int, dados: MotoristaEntrada, db: Session = D
     m.nome, m.cpf, m.ativo = nome, cpf, dados.ativo
     db.commit()
     vincular(db)
-    return motorista_json(m, _uso(db, Atribuicao.motorista_id).get(m.id, 0))
+    return motorista_json(m, _viagens_motoristas(db).get(m.id, 0), _uso(db, Atribuicao.motorista_id).get(m.id, 0))
 
 
 @router.delete("/motoristas/{motorista_id}")
@@ -129,7 +193,7 @@ def excluir_motorista(motorista_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Motorista não encontrado.")
     n = _uso(db, Atribuicao.motorista_id).get(m.id, 0)
     if n:
-        raise HTTPException(409, f"Este motorista está atribuído a {n} viagem(ns). Desative-o em vez de excluir, "
+        raise HTTPException(409, f"Este motorista está atribuído à mão a {n} viagem(ns). Desative-o em vez de excluir, "
                                  "ou remova as atribuições antes.")
     db.delete(m)
     db.commit()
@@ -159,8 +223,9 @@ def _validar_veiculo(db: Session, dados: VeiculoEntrada, ignorar_id: int | None 
 
 @router.get("/veiculos")
 def listar_veiculos(db: Session = Depends(get_db)):
-    uso = _uso_veiculos(db)
-    return [veiculo_json(v, uso.get(v.id, 0)) for v in db.scalars(select(Veiculo).order_by(Veiculo.placa))]
+    viagens, uso = _viagens_veiculos(db), _uso_veiculos(db)
+    return [veiculo_json(v, viagens.get(v.placa, 0), uso.get(v.id, 0))
+            for v in db.scalars(select(Veiculo).order_by(Veiculo.placa))]
 
 
 @router.post("/veiculos", status_code=201)
@@ -169,7 +234,7 @@ def criar_veiculo(dados: VeiculoEntrada, db: Session = Depends(get_db)):
     v = Veiculo(placa=placa, tipo=tipo, descricao=descricao, ativo=dados.ativo)
     db.add(v)
     db.commit()
-    return veiculo_json(v)
+    return veiculo_json(v, _viagens_veiculos(db).get(v.placa, 0))
 
 
 @router.put("/veiculos/{veiculo_id}")
@@ -179,13 +244,13 @@ def editar_veiculo(veiculo_id: int, dados: VeiculoEntrada, db: Session = Depends
         raise HTTPException(404, "Placa não encontrada.")
     placa, tipo, descricao = _validar_veiculo(db, dados, ignorar_id=v.id)
     if tipo != v.tipo and _uso_veiculos(db).get(v.id):
-        raise HTTPException(409, "Esta placa está atribuída a viagens: não dá para trocar entre tração e reboque. "
+        raise HTTPException(409, "Esta placa está atribuída à mão a viagens: não dá para trocar entre tração e reboque. "
                                  "Remova as atribuições antes.")
     v.placa, v.tipo, v.descricao = placa, tipo, descricao
     v.ativo = dados.ativo
     db.commit()
     vincular(db)
-    return veiculo_json(v, _uso_veiculos(db).get(v.id, 0))
+    return veiculo_json(v, _viagens_veiculos(db).get(v.placa, 0), _uso_veiculos(db).get(v.id, 0))
 
 
 @router.delete("/veiculos/{veiculo_id}")
@@ -195,7 +260,7 @@ def excluir_veiculo(veiculo_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Placa não encontrada.")
     n = _uso_veiculos(db).get(v.id, 0)
     if n:
-        raise HTTPException(409, f"Esta placa está atribuída a {n} viagem(ns). Desative-a em vez de excluir, "
+        raise HTTPException(409, f"Esta placa está atribuída à mão a {n} viagem(ns). Desative-a em vez de excluir, "
                                  "ou remova as atribuições antes.")
     db.delete(v)
     db.commit()

@@ -223,3 +223,43 @@ def test_reboques_em_romaneio(cli):
     v = cli.get("/api/viagens/R5151").json()
     assert (v["reboques"], v["atribuicao_manual"]) == (["CAR1B22"], True)
     assert next(i for i in cli.get("/api/viagens").json()["itens"] if i["ref"] == "R5151")["reboques"] == ["CAR1B22"]
+
+
+def _usos(cli):
+    mots = {m["nome"]: (m["viagens"], m["viagens_manuais"]) for m in cli.get("/api/motoristas").json()}
+    return mots, {v["placa"]: (v["viagens"], v["viagens_manuais"]) for v in cli.get("/api/veiculos").json()}
+
+
+def test_viagens_dos_documentos_contam_no_cadastro(cli):
+    _limpar_cadastros(cli)
+    ref = _viagem_mdfe(cli)
+    cli.post("/api/cadastros/trazer-dos-documentos")
+    do_xml = MOTORISTAS[0][0]
+    assert _usos(cli) == ({do_xml: (1, 0)}, {"ABC1D23": (1, 0), "REB0X00": (1, 0)})
+
+    # atribuir à mão o mesmo motorista não conta a viagem duas vezes
+    mesmo = cli.get("/api/motoristas").json()[0]
+    cli.put(f"/api/viagens/{ref}/atribuicao", json={"motorista_id": mesmo["id"]})
+    assert _usos(cli)[0] == {do_xml: (1, 1)}
+
+    # trocar à mão: a viagem passa para quem foi atribuído; o reboque do MDF-e continua
+    mot, vei = _motorista(cli), _veiculo(cli)
+    cli.put(f"/api/viagens/{ref}/atribuicao", json={"motorista_id": mot["id"], "veiculo_id": vei["id"]})
+    assert _usos(cli) == ({do_xml: (0, 0), "CARLOS DE TESTE": (1, 1)},
+                          {"ABC1D23": (0, 0), "REB0X00": (1, 0), "XYZ9A87": (1, 1)})
+
+    # quem só aparece nos documentos pode sair do cadastro
+    reb = next(v for v in cli.get("/api/veiculos").json() if v["placa"] == "REB0X00")
+    assert cli.delete(f"/api/veiculos/{reb['id']}").status_code == 200
+
+
+def test_viagens_de_romaneio_contam_no_cadastro(cli):
+    _limpar_cadastros(cli)
+    obs = {"Romaneio": "6161", "Placa": "ABC1D23", "Motorista": "ZE DO ROMANEIO"}
+    _enviar(cli, {f"{n}.xml": _cte_obs(n, obs_cont=obs)[1] for n in (1, 2)})
+    _motorista(cli, nome="Zé do Romaneio", cpf=None)
+    _veiculo(cli, placa="ABC1D23")
+    reb = _veiculo(cli, placa="CAR1B22", tipo="reboque")
+    assert _usos(cli) == ({"Zé do Romaneio": (1, 0)}, {"ABC1D23": (1, 0), "CAR1B22": (0, 0)})
+    cli.put("/api/viagens/R6161/atribuicao", json={"reboque_ids": [reb["id"]]})
+    assert _usos(cli)[1] == {"ABC1D23": (1, 0), "CAR1B22": (1, 1)}
