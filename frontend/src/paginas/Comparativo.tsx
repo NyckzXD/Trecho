@@ -290,14 +290,10 @@ function BarraDePizza({ parte, gasto }: { parte: number; gasto: NonNullable<Comp
   const cy = alt / 2;
   const xBarra = cx + r + vao;
   const topoBarra = cy - altBarra / 2;
-<<<<<<< Updated upstream
   // partes muito pequenas são desenhadas um pouco maiores: no tamanho real, a borda branca as esconderia. Os valores são os exatos
   const meio = Math.min(Math.max(parte, 0.014), 0.986) * Math.PI; // metade do ângulo da fatia
   const alturas = gasto.tipos.map((t) => Math.max((altBarra * t.valor) / gasto.total, 6 * k));
   const ajuste = altBarra / alturas.reduce((a, b) => a + b, 0);
-=======
-  const meio = Math.max(parte, 0.004) * Math.PI; // metade do ângulo da fatia; fatias mínimas continuam visíveis
->>>>>>> Stashed changes
   const px = cx + r * Math.cos(meio);
   const dy = r * Math.sin(meio);
   const fatia = (deCima: boolean) => `M${cx},${cy}L${px},${cy - dy}A${r},${r} 0 ${(deCima ? parte > 0.5 : parte <= 0.5) ? 1 : 0} ${deCima ? 1 : 0} ${px},${cy + dy}Z`;
@@ -311,11 +307,7 @@ function BarraDePizza({ parte, gasto }: { parte: number; gasto: NonNullable<Comp
         <svg width={larg} height={alt} role="img" aria-label={`De cada R$ 100 faturados, ${fmt.moeda(parte * 100)} foram para abastecimento e ${fmt.moeda((1 - parte) * 100)} sobraram.`}>
           <path d={`M${saida.x},${cy - saida.dy}L${xBarra},${topoBarra}M${saida.x},${cy + saida.dy}L${xBarra},${topoBarra + altBarra}`} className="pizza-ligacao" />
           <g key={geracao} className="pizza-marcas">
-<<<<<<< Updated upstream
             {parte >= 1 ? (
-=======
-            {parte >= 0.999 ? (
->>>>>>> Stashed changes
               <circle cx={cx} cy={cy} r={r} className="pizza-gasto" />
             ) : (
               <>
@@ -327,13 +319,8 @@ function BarraDePizza({ parte, gasto }: { parte: number; gasto: NonNullable<Comp
                 </path>
               </>
             )}
-<<<<<<< Updated upstream
             {gasto.tipos.map((t, i) => {
               const h = alturas[i] * ajuste;
-=======
-            {gasto.tipos.map((t) => {
-              const h = (altBarra * t.valor) / gasto.total;
->>>>>>> Stashed changes
               const y0 = y;
               y += h;
               return (
