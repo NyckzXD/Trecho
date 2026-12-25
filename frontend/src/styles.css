@@ -691,3 +691,57 @@ input[type="text"] {
   /* sem piscar: a logo e as faixas ficam paradas */
   .faixas .faixa, .logo-animada .faixa, .logo-nome > g { animation: none !important; }
 }
+
+/* ---------- Resumos: gasto x faturamento ---------- */
+.grafico, .dica { --gasto: var(--primaria); --sobra: #ffdccb; }
+.chave-gasto { background: var(--gasto); }
+.chave-sobra { background: var(--sobra); }
+.grafico .coluna-gasto { fill: var(--gasto); }
+.grafico .linha-gasto { stroke: var(--gasto); }
+.grafico .ponto-gasto { fill: var(--gasto); }
+.grafico-fixo svg { cursor: default; }
+.topo-comparativo { scroll-margin-top: 7.5rem; } /* a barra de filtros fica presa no topo */
+.selecao-ativa { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--mudo); }
+.aviso-gasto { margin: 0 0 0.75rem; cursor: default; }
+.grade-comparativo { display: grid; grid-template-columns: minmax(0, 1.86fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.grade-comparativo > .cartao, .grade-graficos > .cartao { margin-bottom: 0; min-width: 0; }
+@media (min-width: 1241px) {
+  .kpis.kpis-gasto { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1.1fr)) repeat(2, minmax(0, 0.9fr)); }
+  .kpis.kpis-4 { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+}
+.divisao { display: flex; gap: 2px; height: 1.867rem; margin-bottom: 0.75rem; }
+.divisao span { border-radius: 4px; flex-basis: 0; min-width: 2px; }
+.divisao-gasto { background: var(--gasto); }
+.divisao-sobra { background: var(--sobra); }
+.composicao .grafico-legenda strong { color: var(--texto); font-variant-numeric: tabular-nums; }
+.tipos-gasto { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.tipos-gasto .barra { max-width: none; }
+.tipos-gasto .barra-fill, .col-parte .barra-fill { opacity: 1; }
+.barras-placas { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
+.barras-placas li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; }
+.bp-nome { display: grid; font-size: 0.9rem; line-height: 1.3; min-width: 0; }
+.bp-descricao { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-barras { display: grid; gap: 2px; border-left: 1px solid var(--eixo); }
+.bp-barra { display: flex; align-items: center; gap: 0.5rem; height: 1.133rem; }
+.bp-fill { height: 100%; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--serie); transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.bp-gasto { background: var(--gasto); }
+.bp-valor { font-size: 0.8rem; font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bp-gasto + .bp-valor { font-weight: 400; color: var(--mudo); }
+.cartao.detalhamento { padding: 1.25rem 0 0; overflow: hidden; }
+.detalhamento > h2 { margin: 0 1.25rem 0.5rem; }
+.detalhamento .abas { margin: 0; padding: 0 0.4rem; }
+.detalhamento .tabela :is(th, td):first-child { padding-left: 1.25rem; }
+.detalhamento .tabela :is(th, td):last-child { padding-right: 1.25rem; }
+.detalhamento .vazio { border: 0; }
+.col-parte { width: 18%; }
+.parte-valor { min-width: 3.4em; text-align: right; }
+.cartao .tabela tfoot :is(th, td) { background: #fafbfc; border-top: 1px solid var(--borda); border-bottom: 0; padding-block: 0.65rem; font-size: 0.9rem; font-weight: 620; color: var(--texto); }
+.tabela tr.selecionada td, .tabela tr.selecionada:hover td { background: var(--primaria-suave); }
+.tabela tr.selecionada td:first-child { box-shadow: inset 3px 0 0 var(--destaque); }
+@media (max-width: 1100px) {
+  .grade-comparativo, .grade-graficos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .barra-filtros { position: static; } /* repete a regra do topo do arquivo, que a definição de .barra-filtros anulava */
+  .topo-comparativo { scroll-margin-top: 1rem; }
+}

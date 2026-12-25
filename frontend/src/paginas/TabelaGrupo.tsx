@@ -8,7 +8,7 @@ export function rotuloGrupo(d: Dimensao, g: Grupo) {
   return g.rotulo;
 }
 
-export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, ordem, setOrdem, recarregando }: {
+export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, ordem, setOrdem, recarregando, selecionada }: {
   dimensao: Dimensao;
   dados: Grupo[];
   onSelecionar?: (g: Grupo) => void;
@@ -16,6 +16,8 @@ export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, o
   ordem?: Ordem;
   setOrdem?: (o: Ordem) => void;
   recarregando?: boolean;
+  /** Chave da linha marcada como escolhida. Sem a prop, clicar filtra a tela inteira. */
+  selecionada?: string;
 }) {
   const maior = Math.max(1, ...dados.map((d) => d.faturamento));
   const Th = ({ o, children, num = true }: { o: Ordem; children: string; num?: boolean }) =>
@@ -49,7 +51,7 @@ export default function TabelaGrupo({ dimensao, dados, onSelecionar, compacta, o
         </thead>
         <tbody>
           {dados.map((g) => (
-            <tr key={g.chave} className={onSelecionar ? "clicavel" : ""} onClick={() => onSelecionar?.(g)}>
+            <tr key={g.chave} className={`${onSelecionar ? "clicavel" : ""} ${selecionada === g.chave ? "selecionada" : ""}`} onClick={() => onSelecionar?.(g)}>
               <td>
                 {onSelecionar ? (
                   <button
