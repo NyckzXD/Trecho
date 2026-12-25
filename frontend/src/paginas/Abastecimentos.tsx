@@ -242,7 +242,7 @@ export default function Abastecimentos({
     <>
       <Cabecalho
         titulo="Abastecimentos"
-        sub="A média é do período filtrado: do primeiro ao último km de cada placa ÷ todos os litros de diesel."
+        sub="A média é do período filtrado: do primeiro ao último km de cada placa ÷ litros colocados depois do primeiro abastecimento."
         acoes={
           <>
             {!vazia && <BotaoExportar href={api.urlExcel(filtros)} />}
@@ -461,7 +461,8 @@ export default function Abastecimentos({
                 </div>
               )}
               <p className="mudo pequeno rodape">
-                Cada mês conta do primeiro ao último km lançado nele. Placa com
+                Cada mês conta do primeiro ao último km lançado nele. Os litros do
+                primeiro abastecimento somam no total, mas não na média. Placa com
                 um só km no mês fica sem média e fora da média da frota.
               </p>
             </>

@@ -1,6 +1,7 @@
 """Consumo da frota: média (km/L) e custo do diesel, por período, mês, placa e viagem.
 
-A conta é por placa, com os abastecimentos do período: (último km - primeiro km) ÷ todos os litros de diesel do período.
+A conta é por placa, com os abastecimentos do período: (último km - primeiro km) ÷ litros de diesel colocados
+depois do primeiro. Os litros do primeiro repõem o que foi gasto antes dele: contam no total e no gasto, não na média.
 - A placa precisa de dois km diferentes no período; sem isso ela fica sem média e fora da média da frota.
 - Várias placas: soma dos km ÷ soma dos litros, não a média das médias.
 - Mês: a mesma conta, só com os abastecimentos dele. Viagem: vale a média do caminhão no mês da saída.
@@ -11,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from itertools import dropwhile
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,7 +29,7 @@ MEDIA_PLAUSIVEL = (0.5, 15.0)  # km/L fora disso é quase sempre erro de digita�
 
 @dataclass
 class Trecho:
-    """Abastecimentos seguidos de uma placa, em ordem: do km do primeiro ao do último, com os litros de todos."""
+    """Abastecimentos seguidos de uma placa, em ordem: do km do primeiro ao do último, com os litros postos depois do primeiro."""
 
     itens: list[Abastecimento]
 
@@ -36,12 +38,17 @@ class Trecho:
         return self.itens[-1].km - self.itens[0].km
 
     @property
+    def gastos(self) -> list[Abastecimento]:
+        """Os que repõem o diesel gasto no trecho: sem a primeira parada, que pode ter mais de um lançamento."""
+        return list(dropwhile(lambda a: a.km == self.itens[0].km, self.itens))
+
+    @property
     def litros(self) -> Decimal:
-        return sum((a.litros for a in self.itens), Decimal(0))
+        return sum((a.litros for a in self.gastos), Decimal(0))
 
     @property
     def valor(self) -> Decimal:
-        return sum((a.valor_total for a in self.itens), Decimal(0))
+        return sum((a.valor_total for a in self.gastos), Decimal(0))
 
     @property
     def conferir(self) -> bool:

@@ -36,7 +36,7 @@ def _lista(cli, **filtros):
     return cli.get("/api/abastecimentos", params=filtros).json()
 
 
-def test_media_do_primeiro_ao_ultimo_km_com_todos_os_litros(cli):
+def test_media_do_primeiro_ao_ultimo_km_sem_os_litros_do_primeiro(cli):
     v = _veiculo(cli, "ABC1D23")
     _abastecer(cli, v, "2026-10-01", 100_000, 400)
     r = _lista(cli)["resumo"]
@@ -47,12 +47,12 @@ def test_media_do_primeiro_ao_ultimo_km_com_todos_os_litros(cli):
     _abastecer(cli, v, "2026-10-05", None, 40, 5, combustivel="arla")
     _abastecer(cli, v, "2026-10-04", None, 60, 6, combustivel="refrigeracao")
     r = _lista(cli)["resumo"]
-    assert r["km"] == 3300 and r["litros"] == 1100 and r["media"] == pytest.approx(3.0) and r["outros_valor"] == 560
-    assert r["custo_km"] == pytest.approx(2.0) and (r["abastecimentos"], r["placas_sem_media"], r["a_conferir"]) == (5, 0, 0)
+    assert r["km"] == 3300 and r["litros"] == 1100 and r["media"] == pytest.approx(3300 / 700) and r["outros_valor"] == 560
+    assert r["custo_km"] == pytest.approx(4200 / 3300) and (r["abastecimentos"], r["placas_sem_media"], r["a_conferir"]) == (5, 0, 0)
     # os abastecimentos de outro mês não mudam a média de outubro
     _abastecer(cli, v, "2026-11-10", 110_000, 1000)
     assert _lista(cli, inicio="2026-10-01", fim="2026-10-31")["resumo"] == r
-    assert _lista(cli)["resumo"]["media"] == pytest.approx(10_000 / 2100)
+    assert _lista(cli)["resumo"]["media"] == pytest.approx(10_000 / 1700)
 
 
 def test_banco_com_as_colunas_antigas_aceita_lancamentos(tmp_path):
@@ -104,12 +104,22 @@ def test_alertas(cli):
     assert (r["media"], r["a_conferir"], r["com_alerta"]) == (None, 1, 1)  # o último km é menor que o primeiro
     _abastecer(cli, v, "2026-11-03", 12_000, 200)
     r = _lista(cli)["resumo"]  # um km errado no meio não muda a média, mas continua a conferir
-    assert r["media"] == pytest.approx(2000 / 1200) and r["a_conferir"] == 1
+    assert r["media"] == pytest.approx(2000 / 900) and r["a_conferir"] == 1
     assert _lista(cli, so_alertas=True)["total"] == 1
     # quem edita sem mandar a capacidade não a apaga
     assert cli.put(f"/api/veiculos/{v['id']}", json={"placa": "ABC1D23"}).json()["capacidade_tanque"] == 600
     corpo = {"placa": "ABC1D23", "capacidade_tanque": None}
     assert cli.put(f"/api/veiculos/{v['id']}", json=corpo).json()["capacidade_tanque"] is None
+
+
+def test_duas_bombas_na_primeira_parada_ficam_fora_da_media(cli):
+    v = _veiculo(cli, "ABC1D23")
+    _abastecer(cli, v, "2026-11-01", 1000, 300)
+    _abastecer(cli, v, "2026-11-01", 1000, 100)
+    assert _lista(cli)["resumo"]["media"] is None
+    _abastecer(cli, v, "2026-11-05", 2000, 250)
+    r = _lista(cli)["resumo"]
+    assert (r["media"], r["litros"]) == (4.0, 650)
 
 
 def test_media_impossivel_fica_a_conferir(cli):
@@ -128,14 +138,14 @@ def test_por_mes_e_por_placa(cli):
     _abastecer(cli, b, "2026-11-20", 8000, 900)
     nov, out = _lista(cli)["por_mes"]
     assert (nov["mes"], out["mes"], out["media"], out["litros"]) == ("2026-11", "2026-10", None, 400)
-    assert [(p["placa"], p["media"]) for p in nov["placas"]] == [("ABC1D23", 2.5), ("XYZ9A87", 3.0)]
-    assert nov["media"] == pytest.approx(5000 / 1800)  # ponderada pelos litros, não a média das médias
-    assert [(p["placa"], p["media"]) for p in _lista(cli)["por_placa"]] == [("ABC1D23", 2.5), ("XYZ9A87", 3.0)]
+    assert [(p["placa"], p["media"]) for p in nov["placas"]] == [("ABC1D23", 5.0), ("XYZ9A87", pytest.approx(3000 / 900))]
+    assert nov["media"] == pytest.approx(5000 / 1300)  # ponderada pelos litros, não a média das médias
+    assert [(p["placa"], p["media"]) for p in _lista(cli)["por_placa"]] == [("ABC1D23", 3.75), ("XYZ9A87", pytest.approx(3000 / 900))]
     # placa com um só km no período não entra na média da frota, só nos litros
     r = _lista(cli, inicio="2026-10-28", fim="2026-11-01")["resumo"]
     assert (r["litros"], r["media"], r["placas_sem_media"]) == (500, None, 2)
     r = _lista(cli, inicio="2026-11-02")["resumo"]
-    assert (r["litros"], r["media"], r["placas_sem_media"]) == (1700, 2.5, 1)
+    assert (r["litros"], r["media"], r["placas_sem_media"]) == (1700, 5.0, 1)
 
 
 def test_filtro_de_motorista(cli):
@@ -144,7 +154,7 @@ def test_filtro_de_motorista(cli):
         _abastecer(cli, v, f"2026-11-0{dia}", km, 250, motorista_id=quem and quem["id"])
     r = _lista(cli, motorista=m["chave"])
     # 1000→2000 e 9000→10000: os km em que outra pessoa abasteceu não contam
-    assert (r["total"], r["resumo"]["km"], r["resumo"]["media"]) == (4, 2000, 2.0)
+    assert (r["total"], r["resumo"]["km"], r["resumo"]["media"]) == (4, 2000, 4.0)
     assert r["opcoes"]["motoristas"] == [{"chave": m["chave"], "nome": m["nome"]}]
 
 
@@ -189,7 +199,7 @@ def test_media_da_viagem(cli):
 
     _abastecer(cli, v, "2026-11-01", 100_000, 400)
     assert consumo() is None  # um abastecimento só: ainda sem média
-    _abastecer(cli, v, "2026-11-25", 102_200, 700)
+    _abastecer(cli, v, "2026-11-25", 102_200, 1100)
     _abastecer(cli, v, "2026-12-01", 109_000, 100)  # outro mês: não entra
     c = consumo()
     assert (c["situacao"], c["mes"], c["media"], c["custo"]) == ("sem_km", "2026-11", 2.0, None)

@@ -99,8 +99,9 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 
 ## Como a média de consumo é calculada
 
-- **Média (km/L)** = por placa, com os abastecimentos do período filtrado: (último km − primeiro km) ÷ todos os litros de
-  diesel do período, inclusive os do primeiro abastecimento. Filtrando outubro, a média é a de outubro.
+- **Média (km/L)** = por placa, com os abastecimentos do período filtrado: (último km − primeiro km) ÷ litros de diesel
+  colocados depois do primeiro abastecimento. Os do primeiro repõem o que foi gasto antes do período: somam no total de
+  litros e no gasto, mas não na média nem no diesel por km. Filtrando outubro, a média é a de outubro.
 - A placa precisa de dois km diferentes no período. Sem isso, fica sem média e fora da média da frota.
 - **Várias placas**: soma dos km ÷ soma dos litros, não a média das médias.
 - **Por mês**: a mesma conta, só com os abastecimentos de cada mês.
