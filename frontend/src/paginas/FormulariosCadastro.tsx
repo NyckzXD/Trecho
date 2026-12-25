@@ -96,8 +96,9 @@ export function FormVeiculo({ inicial, aoSalvar, aoCancelar, compacto, tipoFixo 
   const [placa, setPlaca] = useState(inicial?.placa ?? "");
   const [tipo, setTipo] = useState<Veiculo["tipo"]>(inicial?.tipo ?? tipoFixo ?? "tracao");
   const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
+  const [tanque, setTanque] = useState(inicial?.capacidade_tanque?.toString() ?? "");
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
-  const dados = { placa, tipo, descricao: descricao || null, ativo };
+  const dados = { placa, tipo, descricao: descricao || null, capacidade_tanque: tipo === "tracao" && tanque ? Number(tanque) : null, ativo };
   const { erro, enviando, enviar } = useEnvio(
     () => (inicial ? api.editarVeiculo(inicial.id, dados) : api.criarVeiculo(dados)),
     aoSalvar,
@@ -138,6 +139,19 @@ export function FormVeiculo({ inicial, aoSalvar, aoCancelar, compacto, tipoFixo 
         Descrição <span className="mudo">(opcional: modelo, frota…)</span>
         <input id={`${id}-desc`} type="text" value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={120} autoComplete="off" />
       </label>
+      {tipo === "tracao" && (
+        <label className="campo" htmlFor={`${id}-tanque`}>
+          Capacidade do tanque em litros <span className="mudo">(opcional: avisa quando um abastecimento não cabe)</span>
+          <input
+            id={`${id}-tanque`}
+            type="text"
+            inputMode="numeric"
+            value={tanque}
+            onChange={(e) => setTanque(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            autoComplete="off"
+          />
+        </label>
+      )}
       {!compacto && inicial && (
         <label className="check">
           <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} /> Ativa (aparece para atribuir nas viagens)

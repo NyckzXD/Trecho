@@ -5,6 +5,7 @@ import { lerRota, montarRota, type Pagina, type Rota } from "./rota";
 import Painel from "./paginas/Painel";
 import Resumos from "./paginas/Resumos";
 import Viagens from "./paginas/Viagens";
+import Abastecimentos from "./paginas/Abastecimentos";
 import Ctes from "./paginas/Ctes";
 import Importar from "./paginas/Importar";
 import Historico from "./paginas/Historico";
@@ -22,6 +23,7 @@ const MENU: { id: Pagina; rotulo: string; filtra: boolean }[] = [
   { id: "painel", rotulo: "Visão geral", filtra: true },
   { id: "resumos", rotulo: "Resumos", filtra: true },
   { id: "viagens", rotulo: "Viagens", filtra: true },
+  { id: "abastecimentos", rotulo: "Abastecimentos", filtra: false }, // tem a própria barra de filtros
   { id: "ctes", rotulo: "CT-e", filtra: true },
   { id: "cadastros", rotulo: "Motoristas e placas", filtra: false },
   { id: "importar", rotulo: "Importar XML", filtra: false },
@@ -135,7 +137,7 @@ export default function App() {
 function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: () => void; aoCarregar: () => void }) {
   // A URL (hash) é a fonte da verdade: cada mudança de página ou filtro vira uma entrada no histórico do navegador.
   const [rota, setRota] = useState<Rota>(() => lerRota());
-  const { pagina, filtros, dimensao } = rota;
+  const { pagina, filtros, dimensao, selecao } = rota;
   const [versao, setVersao] = useState(0);
   // atualiza só as opções dos filtros (placas e motoristas novos), sem remontar a página aberta
   const [versaoOpcoes, setVersaoOpcoes] = useState(0);
@@ -176,7 +178,8 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
     else setRota(lerRota(hash));
   };
   const setFiltros = (f: Filtros) => ir({ ...rota, filtros: f });
-  const setDimensao = (d: Dimensao) => ir({ ...rota, dimensao: d });
+  const setDimensao = (d: Dimensao) => ir({ ...rota, dimensao: d, selecao: undefined });
+  const setSelecao = (s?: string) => ir({ ...rota, selecao: s });
   const navegar: Navegar = (p, extra = {}) =>
     ir({
       pagina: p,
@@ -189,7 +192,8 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
   const temDados = opcoes && opcoes.periodo.inicio;
   const barra =
     filtra && temDados ? (
-      <BarraFiltros filtros={filtros} setFiltros={setFiltros} opcoes={opcoes} />
+      // Resumos compara com os abastecimentos, que só conhecem período, placa e motorista
+      <BarraFiltros filtros={filtros} setFiltros={setFiltros} opcoes={opcoes} simples={pagina === "resumos"} todasPilulas />
     ) : null;
 
   return (
@@ -254,13 +258,14 @@ function Sistema({ usuario, aoSair, aoCarregar }: { usuario: Usuario; aoSair: ()
             <Resumos
               barra={barra}
               filtros={filtros}
-              setFiltros={setFiltros}
               dimensao={dimensao}
               setDimensao={setDimensao}
-              navegar={navegar}
+              selecao={selecao}
+              setSelecao={setSelecao}
             />
           )}
           {pagina === "viagens" && <Viagens barra={barra} filtros={filtros} aposAtribuir={aposAtribuir} />}
+          {pagina === "abastecimentos" && <Abastecimentos filtros={filtros} setFiltros={setFiltros} />}
           {pagina === "ctes" && <Ctes barra={barra} filtros={filtros} />}
           {pagina === "importar" && (
             <Importar navegar={navegar} aposMudanca={aposMudanca} />

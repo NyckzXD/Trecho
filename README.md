@@ -97,23 +97,53 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 - **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.
 
+## Como a média de consumo é calculada
+
+- **Média (km/L)** = por placa, com os abastecimentos do período filtrado: (último km − primeiro km) ÷ litros de diesel
+  colocados depois do primeiro abastecimento. Os do primeiro repõem o que foi gasto antes do período: somam no total de
+  litros e no gasto, mas não na média nem no diesel por km. Filtrando outubro, a média é a de outubro.
+- A placa precisa de dois km diferentes no período. Sem isso, fica sem média e fora da média da frota.
+- **Várias placas**: soma dos km ÷ soma dos litros, não a média das médias.
+- **Por mês**: a mesma conta, só com os abastecimentos de cada mês.
+- **Por viagem**: vale a média do caminhão no mês da saída. Com os km de saída e chegada (informados no detalhe da viagem),
+  ela também tem os litros e o custo do diesel.
+- **Arla e diesel do aparelho de refrigeração** somam no gasto, mas não no km/L.
+- **Alertas** (não impedem salvar): km menor que o anterior e litros acima da capacidade do tanque cadastrada na placa.
+  "A conferir" marca as placas com km fora de ordem ou média fora de 0,5 a 15 km/L.
+- **Filtro de motorista**: contam só os trechos entre abastecimentos seguidos dele na mesma placa.
+- "Limpar a base" mantém os abastecimentos e apaga os km das viagens, junto com as atribuições.
+
+## Como o gasto é comparado ao faturamento (Resumos)
+
+- **Gasto** = todos os abastecimentos lançados (diesel, Arla e refrigeração). **Sobra** = faturamento − gasto. Pedágio, manutenção
+  e outros custos não entram, porque não são lançados.
+- O abastecimento só tem data, placa e motorista. Nas abas Rota, Cliente, UF de destino e Viagem, e com filtro de cliente, rota,
+  UF ou filial, a tela mostra só o faturamento.
+- Clicar numa linha da tabela filtra os cards, os gráficos e o Excel por ela; a tabela continua inteira. Clicar de novo desfaz.
+  As linhas da aba Viagem não são clicáveis.
+- O gasto sobre faturamento é sempre por mês: por dia não diz nada, porque o caminhão abastece num dia e fatura em outro.
+
 ## Telas
 
 | Tela         | O que mostra                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
-| Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
+| Resumos      | Gasto com abastecimento x faturamento: cards, gráficos por mês ou dia e por caminhão, e tabela por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável |
 | Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
+| Abastecimentos | Lançamento manual (placa, data, km, litros, preço por litro, posto, motorista...; o total é calculado), alertas e média por mês, placa e viagem                                                                             |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
 | Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Mostra em quantas viagens cada um está, pelos documentos ou à mão. Quem está atribuído à mão a viagens não é excluído, só desativado |
 | Importar XML | Envio de .xml ou .zip (zip dentro de zip funciona). Arquivos repetidos são ignorados                                                                                                        |
 | Histórico    | Importações feitas, com opção de excluir uma ou limpar tudo                                                                                                                                 |
 
 Os filtros (período, placa, motorista, cliente, UF de destino, rota) ficam no topo e valem para todas as telas
-de análise. Clicar numa linha de resumo aplica aquele filtro. Na tela Viagens, o período usa a data do MDF-e.
+de análise. Na Visão geral, clicar numa linha aplica aquele filtro. Na tela Viagens, o período usa a data do MDF-e.
 
 **Exportar Excel** gera um arquivo com resumo, abas por placa, motorista, rota, cliente, mês e dia, e as listas
 de viagens e CT-e, sempre respeitando os filtros aplicados.
+
+Quando há abastecimentos, o Excel ganha as abas deles, do consumo por mês e por placa (que seguem só os filtros de período,
+placa e motorista) e, na aba Viagens, km, média e custo do diesel.
 
 **Baixar XML**: cada CT-e tem um botão para baixar o XML original (na lista e no detalhe), e cada viagem baixa um
 .zip com o XML do MDF-e e de todos os CT-e dela. O sistema guarda os XMLs na importação (compactados). Arquivos
@@ -127,6 +157,8 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/auth/eu`                      | quem está conectado (401 se ninguém)                                                                                      |
 | POST   | `/api/auth/sair`                    | encerra a sessão                                                                                                          |
 | GET    | `/api/saude`                        | responde `{ok: true}` sem login (usado pelo `iniciar.bat`)                                                                |
+| GET    | `/api/comparativo`                  | faturamento e gasto do filtro: totais, série (`escala=dia\|mes`) e por placa                                              |
+| GET    | `/api/comparativo/{dimensao}`       | tabela da tela Resumos; com gasto em placa, motorista, mes e dia                                                          |
 | POST   | `/api/importacoes`                  | envia XMLs/zip (campo `arquivos`)                                                                                         |
 | GET    | `/api/resumo`                       | totais                                                                                                                    |
 | GET    | `/api/agrupado/{dimensao}`          | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem`                    |
@@ -138,6 +170,8 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído à mão responde 409)                                       |
 | POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
 | PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
+| GET/POST | `/api/abastecimentos`             | lista com totais por mês e por placa (`inicio`, `fim`, `placa`, `motorista`, `so_alertas`); `PUT`/`DELETE` em `/{id}`      |
+| PUT    | `/api/viagens/{ref}/km`             | `{km_saida, km_chegada}`: hodômetro da viagem (`DELETE` remove)                                                           |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
 | GET    | `/api/relatorios/faturamento.xlsx`  | relatório Excel                                                                                                           |
 
@@ -155,11 +189,13 @@ backend/app/
   autenticacao.py        login, sessões, a proteção das rotas e o banco de quem está conectado
   usuarios.py            cadastro de usuários pelo terminal
   cadastros.py           motoristas, placas e a atribuição manual deles às viagens
+  abastecimentos.py      lançamento de abastecimentos e dos km das viagens
+  consumo.py             média e custo do diesel por intervalo, mês, placa e viagem
   exportacao.py          relatório Excel
   exemplos.py            dois meses de XMLs fictícios com cancelamentos, substituição e troca de motorista
 frontend/src/
   filtros.tsx            barra de filtros
-  paginas/               Entrar, Visão geral, Resumos, Viagens, CT-e, Motoristas e placas, Importar, Histórico
+  paginas/               Entrar, Visão geral, Resumos, Viagens, Abastecimentos, CT-e, Motoristas e placas, Importar, Histórico
 ```
 
 ## Próximo passo

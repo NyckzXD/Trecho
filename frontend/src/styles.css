@@ -562,7 +562,22 @@ input[type="text"] {
 .formulario .campo, .atribuicao-form .campo { font-size: 0.84rem; color: var(--texto); }
 .formulario .campo .mudo, .atribuicao-form .campo .mudo { font-weight: 450; }
 .formulario-linha { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 0.75rem; }
+.formulario-linha.iguais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.formulario-linha.cidade { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+.formulario > p { margin: -0.4rem 0 0; }
+.formulario > .aviso { margin: 0; }
 .formulario.compacto { gap: 0.6rem; }
+.total-calculado { display: flex; justify-content: space-between; align-items: baseline; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--fundo); font-size: 0.84rem; font-weight: 550; }
+.total-calculado output { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.aviso.solto { margin-bottom: 1rem; }
+/* consumo no detalhe da viagem */
+.consumo { display: grid; gap: 0.6rem; justify-items: start; }
+.consumo > * { margin-bottom: 0; }
+.consumo > .campos, .consumo > .formulario { width: 100%; }
+.consumo > p { margin: 0; }
+/* consumo por mês: um <tbody> por mês, com o total da frota na primeira linha */
+.mes-consumo + .mes-consumo tr:first-child > * { border-top: 1px solid var(--borda); }
+.tabela .total-mes > * { background: #fafbfc; color: var(--texto); font-size: 0.9rem; border-bottom: 1px solid #eef0f3; font-weight: 600; }
 .formulario.compacto .formulario-linha { grid-template-columns: 1fr; }
 .acoes-linha { display: flex; gap: 0.35rem; justify-content: flex-end; }
 .selo-manual {
@@ -675,4 +690,67 @@ input[type="text"] {
 @media (prefers-reduced-motion: reduce) {
   /* sem piscar: a logo e as faixas ficam paradas */
   .faixas .faixa, .logo-animada .faixa, .logo-nome > g { animation: none !important; }
+}
+
+/* ---------- Resumos: gasto x faturamento ---------- */
+.grafico, .dica { --gasto: var(--primaria); --sobra: #ffdccb; }
+.chave-gasto { background: var(--gasto); }
+.chave-sobra { background: var(--sobra); }
+.grafico .coluna-gasto { fill: var(--gasto); }
+.grafico .linha-gasto { stroke: var(--gasto); }
+.grafico .ponto-gasto { fill: var(--gasto); }
+.grafico-fixo svg { cursor: default; }
+.topo-comparativo { scroll-margin-top: 7.5rem; } /* a barra de filtros fica presa no topo */
+.selecao-ativa { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--mudo); }
+.aviso-gasto { margin: 0 0 0.75rem; cursor: default; }
+.grade-comparativo { display: grid; grid-template-columns: minmax(0, 1.86fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.grade-comparativo > .cartao, .grade-graficos > .cartao { margin-bottom: 0; min-width: 0; }
+@media (min-width: 1241px) {
+  .kpis.kpis-gasto { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1.1fr)) repeat(2, minmax(0, 0.9fr)); }
+  .kpis.kpis-4 { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+}
+/* barra de pizza: cada combustível tem um tom fixo de Asfalto */
+.tipo-diesel_s10 { --tom: var(--gasto); }
+.tipo-diesel_s500 { --tom: #4a628f; }
+.tipo-arla { --tom: #8799bb; }
+.tipo-refrigeracao { --tom: #bcc7da; }
+[class*="tipo-"] { fill: var(--tom); }
+.chave[class*="tipo-"] { background: var(--tom); }
+.pizza-gasto { fill: var(--gasto); }
+.pizza-sobra { fill: var(--sobra); }
+.pizza-marcas > * { stroke: var(--superficie); stroke-width: 2; stroke-linejoin: round; }
+.pizza-marcas { animation: surgir 0.4s ease-out both; }
+.pizza-ligacao { fill: none; stroke: var(--eixo); stroke-width: 1; }
+.grafico-area.barra-pizza { min-height: 0; }
+.composicao .grafico-legenda strong { color: var(--texto); font-variant-numeric: tabular-nums; }
+.composicao h3 { margin-top: 0.75rem; }
+.tipos-gasto { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.col-parte .barra-fill { opacity: 1; }
+.barras-placas { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
+.barras-placas li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; }
+.bp-nome { display: grid; font-size: 0.9rem; line-height: 1.3; min-width: 0; }
+.bp-descricao { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-barras { display: grid; gap: 2px; border-left: 1px solid var(--eixo); }
+.bp-barra { display: flex; align-items: center; gap: 0.5rem; height: 1.133rem; }
+.bp-fill { height: 100%; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--serie); transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.bp-gasto { background: var(--gasto); }
+.bp-valor { font-size: 0.8rem; font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bp-gasto + .bp-valor { font-weight: 400; color: var(--mudo); }
+.cartao.detalhamento { padding: 1.25rem 0 0; overflow: hidden; }
+.detalhamento > h2 { margin: 0 1.25rem 0.5rem; }
+.detalhamento .abas { margin: 0; padding: 0 0.4rem; }
+.detalhamento .tabela :is(th, td):first-child { padding-left: 1.25rem; }
+.detalhamento .tabela :is(th, td):last-child { padding-right: 1.25rem; }
+.detalhamento .vazio { border: 0; }
+.col-parte { width: 18%; }
+.parte-valor { min-width: 3.4em; text-align: right; }
+.cartao .tabela tfoot :is(th, td) { background: #fafbfc; border-top: 1px solid var(--borda); border-bottom: 0; padding-block: 0.65rem; font-size: 0.9rem; font-weight: 620; color: var(--texto); }
+.tabela tr.selecionada td, .tabela tr.selecionada:hover td { background: var(--primaria-suave); }
+.tabela tr.selecionada td:first-child { box-shadow: inset 3px 0 0 var(--destaque); }
+@media (max-width: 1100px) {
+  .grade-comparativo, .grade-graficos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .barra-filtros { position: static; } /* repete a regra do topo do arquivo, que a definição de .barra-filtros anulava */
+  .topo-comparativo { scroll-margin-top: 1rem; }
 }

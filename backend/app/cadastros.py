@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .autenticacao import get_db
-from .models import Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
+from .models import Abastecimento, Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
 from .validacao import apenas_alfanum, cpf_valido
 from .vinculo import AUTORIZADO, EVENTO_OK, INCLUSAO_CONDUTOR, atribuicoes, vincular
 
@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api")
 RE_PLACA = re.compile(r"[A-Z]{3}\d[A-Z0-9]\d{2}")  # antiga (ABC1234) e Mercosul (ABC1D23)
 TIPOS_VEICULO = {"tracao", "reboque"}
 MAX_REBOQUES = 4  # bitrem, rodotrem e afins
+MAX_TANQUE = 3000  # litros
 
 
 def _nome_chave(nome: str) -> str:
@@ -126,6 +127,18 @@ def _viagens_motoristas(db: Session) -> tuple[dict[int, int], dict[int, str]]:
             {i: c.most_common(1)[0][0] for i, c in chaves.items() if i is not None})
 
 
+def chaves_dos_motoristas(db: Session) -> dict[int, str]:
+    """Motorista do cadastro -> valor do filtro de motorista (o CPF ou, sem ele, o nome normalizado)."""
+    chaves = _viagens_motoristas(db)[1]
+    return {m.id: m.cpf or chaves.get(m.id) or _nome_chave(m.nome) for m in db.scalars(select(Motorista))}
+
+
+def _impedir_com_abastecimentos(db: Session, coluna, id_: int, oque: str) -> None:
+    n = db.scalar(select(func.count()).where(coluna == id_))
+    if n:
+        raise HTTPException(409, f"{oque} tem {n} abastecimento(s) lançado(s). Desative em vez de excluir.")
+
+
 def _viagens_veiculos(db: Session) -> dict[str, int]:
     """Placa -> em quantas viagens ela está, como tração ou reboque, pelos documentos ou à mão."""
     viagens: set[tuple[str, str]] = set()
@@ -155,7 +168,8 @@ def _motorista_com_uso(db: Session, m: Motorista) -> dict:
 
 
 def veiculo_json(v: Veiculo, viagens: int = 0, manuais: int = 0) -> dict:
-    return {"id": v.id, "placa": v.placa, "tipo": v.tipo, "descricao": v.descricao, "ativo": v.ativo,
+    return {"id": v.id, "placa": v.placa, "tipo": v.tipo, "descricao": v.descricao,
+            "capacidade_tanque": v.capacidade_tanque, "ativo": v.ativo,
             "viagens": viagens, "viagens_manuais": manuais}
 
 
@@ -208,6 +222,7 @@ def excluir_motorista(motorista_id: int, db: Session = Depends(get_db)):
     if n:
         raise HTTPException(409, f"Este motorista está atribuído à mão a {n} viagem(ns). Desative-o em vez de excluir, "
                                  "ou remova as atribuições antes.")
+    _impedir_com_abastecimentos(db, Abastecimento.motorista_id, m.id, "Este motorista")
     db.delete(m)
     db.commit()
     vincular(db)
@@ -220,6 +235,7 @@ class VeiculoEntrada(BaseModel):
     placa: str
     tipo: str = "tracao"
     descricao: str | None = None
+    capacidade_tanque: int | None = None  # litros; quem não manda o campo não apaga o que está guardado
     ativo: bool = True
 
 
@@ -230,6 +246,8 @@ def _validar_veiculo(db: Session, dados: VeiculoEntrada, ignorar_id: int | None 
     existente = db.scalar(select(Veiculo).where(Veiculo.placa == placa))
     if existente and existente.id != ignorar_id:
         raise HTTPException(409, "Esta placa já está cadastrada.")
+    if dados.capacidade_tanque is not None and not 0 < dados.capacidade_tanque <= MAX_TANQUE:
+        raise HTTPException(400, f"Confira a capacidade do tanque: use um valor entre 1 e {MAX_TANQUE} litros.")
     descricao = " ".join((dados.descricao or "").split())[:120] or None
     return placa, dados.tipo, descricao
 
@@ -244,7 +262,8 @@ def listar_veiculos(db: Session = Depends(get_db)):
 @router.post("/veiculos", status_code=201)
 def criar_veiculo(dados: VeiculoEntrada, db: Session = Depends(get_db)):
     placa, tipo, descricao = _validar_veiculo(db, dados)
-    v = Veiculo(placa=placa, tipo=tipo, descricao=descricao, ativo=dados.ativo)
+    v = Veiculo(placa=placa, tipo=tipo, descricao=descricao, capacidade_tanque=dados.capacidade_tanque,
+                ativo=dados.ativo)
     db.add(v)
     db.commit()
     return veiculo_json(v, _viagens_veiculos(db).get(v.placa, 0))
@@ -259,7 +278,11 @@ def editar_veiculo(veiculo_id: int, dados: VeiculoEntrada, db: Session = Depends
     if tipo != v.tipo and _uso_veiculos(db).get(v.id):
         raise HTTPException(409, "Esta placa está atribuída à mão a viagens: não dá para trocar entre tração e reboque. "
                                  "Remova as atribuições antes.")
+    if tipo != v.tipo and db.scalar(select(func.count()).where(Abastecimento.veiculo_id == v.id)):
+        raise HTTPException(409, "Esta placa tem abastecimentos lançados e por isso precisa continuar como tração.")
     v.placa, v.tipo, v.descricao = placa, tipo, descricao
+    if "capacidade_tanque" in dados.model_fields_set:
+        v.capacidade_tanque = dados.capacidade_tanque
     v.ativo = dados.ativo
     db.commit()
     vincular(db)
@@ -275,6 +298,7 @@ def excluir_veiculo(veiculo_id: int, db: Session = Depends(get_db)):
     if n:
         raise HTTPException(409, f"Esta placa está atribuída à mão a {n} viagem(ns). Desative-a em vez de excluir, "
                                  "ou remova as atribuições antes.")
+    _impedir_com_abastecimentos(db, Abastecimento.veiculo_id, v.id, "Esta placa")
     db.delete(v)
     db.commit()
     return {"ok": True}

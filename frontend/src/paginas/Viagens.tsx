@@ -21,6 +21,7 @@ import {
   Vazio,
 } from "../componentes";
 import { IconeCaminhao, IconeCarreta, IconePessoa } from "../icones";
+import { ConsumoViagem, MediaViagem } from "./ConsumoViagem";
 import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
 
 const LIMITE = 50;
@@ -141,7 +142,7 @@ function TabelaRecolhivel({
 
 const MAX_REBOQUES = 4; // o servidor recusa mais que isso
 
-const nomeViagem = (v: Viagem) =>
+export const nomeViagem = (v: Viagem) =>
   v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`;
 
 const SeloManual = ({ titulo }: { titulo: string }) => (
@@ -579,7 +580,7 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
   );
 }
 
-function DetalheViagem({
+export function DetalheViagem({
   id,
   onFechar,
   aoMudar,
@@ -687,6 +688,11 @@ function DetalheViagem({
           </dl>
           <Atribuicao
             key={`atribuicao-${v.ref}`}
+            v={v}
+            aoMudar={() => (recarregar(), aoMudar())}
+          />
+          <ConsumoViagem
+            key={`consumo-${v.ref}`}
             v={v}
             aoMudar={() => (recarregar(), aoMudar())}
           />
@@ -826,6 +832,7 @@ export default function Viagens({
                   <th>Rota</th>
                   <th className="num">CT-e</th>
                   <th className="num">Peso</th>
+                  <th className="num">Média km/L</th>
                   <th className="num">Faturamento</th>
                   <th className="col-acao">XMLs</th>
                 </tr>
@@ -865,6 +872,9 @@ export default function Viagens({
                     <td>{v.rota}</td>
                     <td className="num">{v.ctes}</td>
                     <td className="num nowrap">{fmt.ton(v.peso_kg)}</td>
+                    <td className="num">
+                      <MediaViagem c={v.consumo} />
+                    </td>
                     <td className="num nowrap forte">
                       {fmt.moeda(v.faturamento)}
                     </td>
