@@ -23,3 +23,17 @@ export function filtroDoGrupo(d: Dimensao, g: Grupo, atual: Filtros): Filtros | 
       return null;
   }
 }
+
+/**
+ * Filtros dos cards e gráficos da tela Resumos: os da barra mais a linha escolhida na tabela.
+ * Mês e dia são cortados pelo período da barra, para os cards baterem com a linha.
+ */
+export function filtrosDaSelecao(d: Dimensao, chave: string | undefined, atual: Filtros): Filtros {
+  const f = chave == null ? null : filtroDoGrupo(d, { chave } as Grupo, atual);
+  if (!f) return atual;
+  if (d === "mes" || d === "dia") {
+    if (atual.inicio && atual.inicio > f.inicio!) f.inicio = atual.inicio;
+    if (atual.fim && atual.fim < f.fim!) f.fim = atual.fim;
+  }
+  return f;
+}

@@ -59,13 +59,15 @@ interface PropsBarra {
   opcoes: Opcoes | null;
   /** Só período, placa e motorista: os outros filtros são dos CT-e. */
   simples?: boolean;
+  /** Com `simples`: mostra também as pílulas dos outros filtros vindos de outra tela, que continuam valendo. */
+  todasPilulas?: boolean;
 }
 
-export function BarraFiltros({ filtros, setFiltros, opcoes, simples }: PropsBarra) {
+export function BarraFiltros({ filtros, setFiltros, opcoes, simples, todasPilulas }: PropsBarra) {
   const muda = (k: keyof Filtros, v: string) => setFiltros({ ...filtros, [k]: v || undefined });
   const lista = atalhos(opcoes?.periodo.fim ?? null);
   const atual = lista.findIndex((p) => (p.inicio ?? "") === (filtros.inicio ?? "") && (p.fim ?? "") === (filtros.fim ?? ""));
-  const ativos = (Object.keys(NOMES) as (keyof Filtros)[]).filter((k) => filtros[k] && (!simples || k === "placa" || k === "motorista"));
+  const ativos = (Object.keys(NOMES) as (keyof Filtros)[]).filter((k) => filtros[k] && (!simples || todasPilulas || k === "placa" || k === "motorista"));
 
   return (
     <section className="barra-filtros" aria-label="Filtros">

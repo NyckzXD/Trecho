@@ -49,6 +49,34 @@ export interface Grupo {
   ultima: string | null;
 }
 
+/** Grupo com o gasto em abastecimentos (só placa, motorista, mês e dia). */
+export interface GrupoGasto extends Grupo {
+  gasto: number;
+  km: number;
+  custo_km: number | null;
+  descricao: string | null; // do cadastro da placa
+}
+
+export type TabelaComparativo = { tem_gasto: true; linhas: GrupoGasto[] } | { tem_gasto: false; linhas: Grupo[] };
+
+/** Cards e gráficos da tela Resumos. Sem gasto a comparar (filtro de cliente, rota...), `gasto` vem null. */
+export interface Comparativo {
+  tem_gasto: boolean;
+  escala: "dia" | "mes";
+  resumo: Pick<Resumo, "faturamento" | "ctes" | "viagens" | "peso_kg" | "ticket_medio_cte" | "media_por_viagem" | "frete_por_tonelada" | "periodo">;
+  gasto: {
+    total: number;
+    abastecimentos: number;
+    km: number;
+    media: number | null;
+    custo_km: number | null; // só o diesel do motor
+    tipos: { combustivel: Combustivel; valor: number }[];
+  } | null;
+  serie: { periodo: string; faturamento: number; ctes: number; gasto: number | null }[];
+  meses: Comparativo["serie"]; // a série por mês, em qualquer escala
+  placas: { chave: string; rotulo: string; descricao: string | null; faturamento: number; gasto: number | null }[];
+}
+
 export interface PontoSerie {
   faturamento: number;
   ctes: number;
@@ -332,6 +360,8 @@ export const api = {
   resumo: (f: Filtros) => req<Resumo>(`/api/resumo${qs({ ...f })}`),
   agrupado: (d: Dimensao, f: Filtros, extra: Params = {}) => req<Grupo[]>(`/api/agrupado/${d}${qs({ ...f, ...extra })}`),
   serie: (d: Dimensao, escala: "dia" | "mes", f: Filtros, top = 8) => req<Serie>(`/api/serie/${d}${qs({ ...f, escala, top })}`),
+  comparativo: (f: Filtros, escala?: "dia" | "mes") => req<Comparativo>(`/api/comparativo${qs({ ...f, escala })}`),
+  comparativoPor: (d: Dimensao, f: Filtros) => req<TabelaComparativo>(`/api/comparativo/${d}${qs({ ...f })}`),
   viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem>>(`/api/viagens${qs({ ...f, ...extra })}`),
   viagem: (ref: string) => req<ViagemDetalhe>(`/api/viagens/${encodeURIComponent(ref)}`),
   ctes: (f: Filtros, extra: Params = {}) => req<Pagina<Cte>>(`/api/ctes${qs({ ...f, ...extra })}`),

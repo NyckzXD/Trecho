@@ -113,12 +113,22 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 - **Filtro de motorista**: contam só os trechos entre abastecimentos seguidos dele na mesma placa.
 - "Limpar a base" mantém os abastecimentos e apaga os km das viagens, junto com as atribuições.
 
+## Como o gasto é comparado ao faturamento (Resumos)
+
+- **Gasto** = todos os abastecimentos lançados (diesel, Arla e refrigeração). **Sobra** = faturamento − gasto. Pedágio, manutenção
+  e outros custos não entram, porque não são lançados.
+- O abastecimento só tem data, placa e motorista. Nas abas Rota, Cliente, UF de destino e Viagem, e com filtro de cliente, rota,
+  UF ou filial, a tela mostra só o faturamento.
+- Clicar numa linha da tabela filtra os cards, os gráficos e o Excel por ela; a tabela continua inteira. Clicar de novo desfaz.
+  As linhas da aba Viagem não são clicáveis.
+- O gasto sobre faturamento é sempre por mês: por dia não diz nada, porque o caminhão abastece num dia e fatura em outro.
+
 ## Telas
 
 | Tela         | O que mostra                                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
-| Resumos      | Tabela completa por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável                                                                                           |
+| Resumos      | Gasto com abastecimento x faturamento: cards, gráficos por mês ou dia e por caminhão, e tabela por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável |
 | Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
 | Abastecimentos | Lançamento manual (placa, data, km, litros, preço por litro, posto, motorista...; o total é calculado), alertas e média por mês, placa e viagem                                                                             |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
@@ -127,7 +137,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 | Histórico    | Importações feitas, com opção de excluir uma ou limpar tudo                                                                                                                                 |
 
 Os filtros (período, placa, motorista, cliente, UF de destino, rota) ficam no topo e valem para todas as telas
-de análise. Clicar numa linha de resumo aplica aquele filtro. Na tela Viagens, o período usa a data do MDF-e.
+de análise. Na Visão geral, clicar numa linha aplica aquele filtro. Na tela Viagens, o período usa a data do MDF-e.
 
 **Exportar Excel** gera um arquivo com resumo, abas por placa, motorista, rota, cliente, mês e dia, e as listas
 de viagens e CT-e, sempre respeitando os filtros aplicados.
@@ -147,6 +157,8 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/auth/eu`                      | quem está conectado (401 se ninguém)                                                                                      |
 | POST   | `/api/auth/sair`                    | encerra a sessão                                                                                                          |
 | GET    | `/api/saude`                        | responde `{ok: true}` sem login (usado pelo `iniciar.bat`)                                                                |
+| GET    | `/api/comparativo`                  | faturamento e gasto do filtro: totais, série (`escala=dia\|mes`) e por placa                                              |
+| GET    | `/api/comparativo/{dimensao}`       | tabela da tela Resumos; com gasto em placa, motorista, mes e dia                                                          |
 | POST   | `/api/importacoes`                  | envia XMLs/zip (campo `arquivos`)                                                                                         |
 | GET    | `/api/resumo`                       | totais                                                                                                                    |
 | GET    | `/api/agrupado/{dimensao}`          | `placa`, `motorista`, `rota`, `tomador`, `uf_destino`, `uf_origem`, `emitente`, `dia`, `mes`, `viagem`                    |

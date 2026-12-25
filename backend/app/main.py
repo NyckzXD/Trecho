@@ -17,7 +17,7 @@ from fastapi.responses import Response
 from sqlalchemy import delete, func, select, union
 from sqlalchemy.orm import Session
 
-from . import analise
+from . import analise, comparativo
 from .abastecimentos import router as rotas_abastecimentos
 from .cadastros import atribuicao_json, router as rotas_cadastros
 from .autenticacao import exigir_login, get_db, router as rotas_autenticacao
@@ -318,6 +318,19 @@ def serie(dimensao: str, escala: str = Query("mes", pattern="^(dia|mes)$"), top:
     if dimensao not in analise.DIMENSOES_SERIE:
         raise HTTPException(400, f"Dimensão inválida. Use: {', '.join(analise.DIMENSOES_SERIE)}")
     return analise.serie(db, dimensao, f, escala, top)
+
+
+@app.get("/api/comparativo")
+def comparativo_painel(escala: str | None = Query(None, pattern="^(dia|mes)$"), f: Filtros = Depends(filtros),
+                       db: Session = Depends(get_db)):
+    return comparativo.painel(db, f, escala)
+
+
+@app.get("/api/comparativo/{dimensao}")
+def comparativo_tabela(dimensao: str, f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
+    if dimensao not in DIMENSOES:
+        raise HTTPException(400, f"Dimensão inválida. Use: {', '.join(DIMENSOES)}")
+    return comparativo.tabela(db, dimensao, f)
 
 
 @app.get("/api/viagens")
