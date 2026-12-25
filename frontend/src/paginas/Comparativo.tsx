@@ -273,9 +273,71 @@ function BarrasPlacas({ placas, comGasto }: { placas: Comparativo["placas"]; com
   );
 }
 
+/**
+ * "Barra de pizza": a pizza divide o faturamento entre abastecimento e sobra, e a fatia do abastecimento, virada para a
+ * direita, se abre numa barra com cada combustível. Os valores estão na legenda e na lista abaixo.
+ */
+function BarraDePizza({ parte, gasto }: { parte: number; gasto: NonNullable<Comparativo["gasto"]> }) {
+  const { ref, largura, k } = useLargura();
+  const geracao = useGeracao([gasto, parte]);
+  const larg = Math.max(largura, 220);
+  const alt = 196 * k;
+  const r = Math.min(86 * k, larg * 0.24);
+  const vao = Math.min(88 * k, larg * 0.24);
+  const larguraBarra = 46 * k;
+  const altBarra = 148 * k;
+  const cx = (larg - (2 * r + vao + larguraBarra)) / 2 + r;
+  const cy = alt / 2;
+  const xBarra = cx + r + vao;
+  const topoBarra = cy - altBarra / 2;
+  // partes muito pequenas são desenhadas um pouco maiores: no tamanho real, a borda branca as esconderia. Os valores são os exatos
+  const meio = Math.min(Math.max(parte, 0.014), 0.986) * Math.PI; // metade do ângulo da fatia
+  const alturas = gasto.tipos.map((t) => Math.max((altBarra * t.valor) / gasto.total, 6 * k));
+  const ajuste = altBarra / alturas.reduce((a, b) => a + b, 0);
+  const px = cx + r * Math.cos(meio);
+  const dy = r * Math.sin(meio);
+  const fatia = (deCima: boolean) => `M${cx},${cy}L${px},${cy - dy}A${r},${r} 0 ${(deCima ? parte > 0.5 : parte <= 0.5) ? 1 : 0} ${deCima ? 1 : 0} ${px},${cy + dy}Z`;
+  // passando de meia pizza, a linha sai do ponto mais alto do círculo, e não de trás dele
+  const saida = parte > 0.5 ? { x: cx, dy: r } : { x: px, dy };
+  let y = topoBarra;
+
+  return (
+    <div ref={ref} className="grafico-area grafico-fixo barra-pizza" style={{ height: alt }}>
+      {largura > 0 && (
+        <svg width={larg} height={alt} role="img" aria-label={`De cada R$ 100 faturados, ${fmt.moeda(parte * 100)} foram para abastecimento e ${fmt.moeda((1 - parte) * 100)} sobraram.`}>
+          <path d={`M${saida.x},${cy - saida.dy}L${xBarra},${topoBarra}M${saida.x},${cy + saida.dy}L${xBarra},${topoBarra + altBarra}`} className="pizza-ligacao" />
+          <g key={geracao} className="pizza-marcas">
+            {parte >= 1 ? (
+              <circle cx={cx} cy={cy} r={r} className="pizza-gasto" />
+            ) : (
+              <>
+                <path d={fatia(false)} className="pizza-sobra">
+                  <title>{`Sobra: ${fmt.pct(1 - parte)}`}</title>
+                </path>
+                <path d={fatia(true)} className="pizza-gasto">
+                  <title>{`Abastecimento: ${fmt.pct(parte)}`}</title>
+                </path>
+              </>
+            )}
+            {gasto.tipos.map((t, i) => {
+              const h = alturas[i] * ajuste;
+              const y0 = y;
+              y += h;
+              return (
+                <rect key={t.combustivel} x={xBarra} y={y0} width={larguraBarra} height={h} className={`tipo-${t.combustivel}`}>
+                  <title>{`${COMBUSTIVEL[t.combustivel]}: ${fmt.moeda(t.valor)} (${fmt.pct(t.valor / gasto.total)} do gasto)`}</title>
+                </rect>
+              );
+            })}
+          </g>
+        </svg>
+      )}
+    </div>
+  );
+}
+
 function Composicao({ faturamento, gasto }: { faturamento: number; gasto: NonNullable<Comparativo["gasto"]> }) {
   const parte = faturamento > 0 ? gasto.total / faturamento : null;
-  const maior = Math.max(1, ...gasto.tipos.map((t) => t.valor));
   return (
     <section className="cartao grafico composicao">
       <div className="cartao-topo">
@@ -286,18 +348,15 @@ function Composicao({ faturamento, gasto }: { faturamento: number; gasto: NonNul
       {gasto.abastecimentos > 0 && parte != null && parte > 1 && (
         <p className="txt-alerta">O gasto passou do faturamento: {fmt.moeda(parte * 100)} gastos a cada R$ 100 faturados.</p>
       )}
-      {gasto.abastecimentos > 0 && parte != null && parte <= 1 && (
+      {gasto.total > 0 && parte != null && parte <= 1 && (
         <>
-          <div className="divisao" aria-hidden="true">
-            <span className="divisao-gasto" style={{ flexGrow: parte }} />
-            {parte < 1 && <span className="divisao-sobra" style={{ flexGrow: 1 - parte }} />}
-          </div>
           <Legenda
             itens={[
               ["chave chave-gasto", <>Abastecimento <strong className="forte">{fmt.moeda(parte * 100)}</strong></>],
               ["chave chave-sobra", <>Sobra <strong className="forte">{fmt.moeda((1 - parte) * 100)}</strong></>],
             ]}
           />
+          <BarraDePizza parte={parte} gasto={gasto} />
         </>
       )}
       {gasto.tipos.length > 0 && (
@@ -305,14 +364,10 @@ function Composicao({ faturamento, gasto }: { faturamento: number; gasto: NonNul
           <h3>Gasto por tipo de combustível</h3>
           <ul className="tipos-gasto">
             {gasto.tipos.map((t) => (
-              <li key={t.combustivel}>
-                <span className="lb-topo">
-                  <span className="lb-titulo">{COMBUSTIVEL[t.combustivel]}</span>
-                  <span className="lb-num">{fmt.moeda(t.valor)}</span>
-                </span>
-                <span className="barra" aria-hidden="true">
-                  <span className="barra-fill" style={{ width: `${(t.valor / maior) * 100}%` }} />
-                </span>
+              <li key={t.combustivel} className="lb-topo">
+                <span className={`chave tipo-${t.combustivel}`} aria-hidden="true" />
+                <span className="lb-titulo">{COMBUSTIVEL[t.combustivel]}</span>
+                <span className="lb-num">{fmt.moeda(t.valor)}</span>
               </li>
             ))}
           </ul>
