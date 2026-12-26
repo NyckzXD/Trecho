@@ -94,6 +94,12 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
   entra em todas as análises, filtros e no Excel. Fica guardada pela chave do MDF-e (ou pelo número do romaneio), por
   isso continua valendo ao reimportar ou excluir e importar de novo os mesmos XMLs. O detalhe mostra o que o XML
   informava. "Limpar a base" apaga as atribuições, mas mantém o cadastro.
+- **Viagem criada à mão** (botão "Nova viagem"): data, rota (uma já usada ou outra, digitando as cidades), placa, reboques,
+  motorista e frete. O **frete informado** aparece na viagem e no Excel, mas não entra no faturamento, que continua sendo a
+  soma dos CT-e. "Limpar a base" mantém essas viagens, sem os CT-e.
+- **CT-e atribuído à mão**: no detalhe de uma viagem criada à mão ou de um MDF-e, "Atribuir CT-e" coloca nela CT-e já
+  importados ou XMLs enviados na hora. Vale mais que o MDF-e que lista o CT-e e que o romaneio; o CT-e herda a placa e o
+  motorista da viagem. Fica guardado pela chave do CT-e, então continua valendo ao reimportar. "Tirar da viagem" desfaz.
 - **Reimportar** os mesmos XMLs relê os arquivos com a versão atual do leitor, sem duplicar nada.
 - **Rota** = município/UF de início → município/UF de fim do CT-e. **Cliente** = tomador do serviço.
 
@@ -129,7 +135,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visão geral  | Totais (faturamento, viagens, ticket médio, peso, R$/tonelada), gráfico de evolução por dia ou mês, minigráficos por placa, motorista, cliente ou rota no tempo, e os principais de cada um |
 | Resumos      | Gasto com abastecimento x faturamento: cards, gráficos por mês ou dia e por caminhão, e tabela por placa, motorista, rota, cliente, UF de destino, mês, dia ou viagem, ordenável |
-| Viagens      | Uma linha por MDF-e com faturamento, peso e CT-e da viagem. No detalhe, atribuição manual de placa e motorista                                                                              |
+| Viagens      | Uma linha por MDF-e, romaneio ou viagem criada à mão, com faturamento, peso e CT-e. "Nova viagem" cria uma; no detalhe, atribuição manual de placa, motorista e CT-e                                                                              |
 | Abastecimentos | Lançamento manual (placa, data, km, litros, preço por litro, posto, motorista...; o total é calculado), alertas e média por mês, placa e viagem                                                                             |
 | CT-e         | Lista de CT-e com filtro por situação (válidos, cancelados, substituídos)                                                                                                                   |
 | Motoristas e placas | Cadastro de motoristas (nome, CPF opcional) e placas (tração ou reboque), com "Trazer dos documentos" para começar com o que já aparece nos XMLs. Mostra em quantas viagens cada um está, pelos documentos ou à mão. Quem está atribuído à mão a viagens não é excluído, só desativado |
@@ -166,10 +172,12 @@ importados antes dessa função não têm o XML guardado: importe-os de novo (n�
 | GET    | `/api/viagens`, `/api/viagens/{id}` | viagens (MDF-e) e detalhe com os CT-e                                                                                     |
 | GET    | `/api/ctes`                         | CT-e (`situacao=valido` por padrão)                                                                                       |
 | GET    | `/api/ctes/{id}/xml`                | XML original do CT-e                                                                                                      |
-| GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>` ou `R<romaneio>`)                                          |
+| GET    | `/api/viagens/{ref}/xml.zip`        | .zip com os XMLs do MDF-e e dos CT-e da viagem (`ref`: `M<id>`, `R<romaneio>` ou `V<id>`)                                          |
 | GET/POST | `/api/motoristas`, `/api/veiculos` | cadastro (`PUT`/`DELETE` em `/{id}`; excluir quem está atribuído à mão responde 409)                                       |
 | POST   | `/api/cadastros/trazer-dos-documentos` | cadastra as placas e motoristas dos XMLs que ainda não estão no cadastro                                               |
 | PUT    | `/api/viagens/{ref}/atribuicao`     | `{veiculo_id, reboque_ids, motorista_id, observacao}`: atribui à mão (`DELETE` remove e volta ao XML)                                 |
+| POST   | `/api/viagens`                      | cria uma viagem à mão: `{data, mun_inicio, uf_inicio, mun_fim, uf_fim, frete, veiculo_id, reboque_ids, motorista_id, observacao}` (`PUT`/`DELETE` em `/{ref}`, `ref` = `V<id>`) |
+| PUT    | `/api/viagens/{ref}/ctes`           | `{chaves}`: coloca CT-e importados na viagem (`DELETE` em `/{cte_id}` tira)                                                |
 | GET/POST | `/api/abastecimentos`             | lista com totais por mês e por placa (`inicio`, `fim`, `placa`, `motorista`, `so_alertas`); `PUT`/`DELETE` em `/{id}`      |
 | PUT    | `/api/viagens/{ref}/km`             | `{km_saida, km_chegada}`: hodômetro da viagem (`DELETE` remove)                                                           |
 | GET    | `/api/opcoes`                       | valores para os filtros                                                                                                   |
@@ -189,6 +197,7 @@ backend/app/
   autenticacao.py        login, sessões, a proteção das rotas e o banco de quem está conectado
   usuarios.py            cadastro de usuários pelo terminal
   cadastros.py           motoristas, placas e a atribuição manual deles às viagens
+  viagens_manuais.py     viagens criadas à mão e CT-e colocados à mão nas viagens
   abastecimentos.py      lançamento de abastecimentos e dos km das viagens
   consumo.py             média e custo do diesel por intervalo, mês, placa e viagem
   exportacao.py          relatório Excel
