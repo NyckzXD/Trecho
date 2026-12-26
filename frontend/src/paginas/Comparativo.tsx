@@ -273,62 +273,83 @@ function BarrasPlacas({ placas, comGasto }: { placas: Comparativo["placas"]; com
   );
 }
 
+/** Nome curto, para caber dentro da fatia; o nome completo está na lista abaixo do gráfico. */
+const NOME_FATIA: Record<string, string> = { diesel_s10: "Diesel S10", diesel_s500: "Diesel S500", arla: "Arla 32", refrigeracao: "Refrigeração" };
+
 /**
- * "Barra de pizza": a pizza divide o faturamento entre abastecimento e sobra, e a fatia do abastecimento, virada para a
- * direita, se abre numa barra com cada combustível. Os valores estão na legenda e na lista abaixo.
+ * Rosca do faturamento: uma fatia para cada combustível e o resto é a sobra. O rótulo só aparece na fatia em que cabe;
+ * os valores das outras estão na legenda e na lista abaixo.
  */
-function BarraDePizza({ parte, gasto }: { parte: number; gasto: NonNullable<Comparativo["gasto"]> }) {
+function Rosca({ faturamento, gasto }: { faturamento: number; gasto: NonNullable<Comparativo["gasto"]> }) {
   const { ref, largura, k } = useLargura();
-  const geracao = useGeracao([gasto, parte]);
+  const geracao = useGeracao([gasto, faturamento]);
   const larg = Math.max(largura, 220);
-  const alt = 196 * k;
-  const r = Math.min(86 * k, larg * 0.24);
-  const vao = Math.min(88 * k, larg * 0.24);
-  const larguraBarra = 46 * k;
-  const altBarra = 148 * k;
-  const cx = (larg - (2 * r + vao + larguraBarra)) / 2 + r;
+  const r = Math.min(124 * k, larg / 2 - 2);
+  const furo = r * 0.42;
+  const meioAnel = (r + furo) / 2;
+  const alt = 2 * r + 4;
+  const cx = larg / 2;
   const cy = alt / 2;
-  const xBarra = cx + r + vao;
-  const topoBarra = cy - altBarra / 2;
+  const sobra = 1 - gasto.total / faturamento;
+
+  const partes = [
+    ...gasto.tipos.map((t) => ({ classe: `tipo-${t.combustivel}`, nome: NOME_FATIA[t.combustivel], valor: t.valor / faturamento })),
+    { classe: "fatia-sobra", nome: "Sobra", valor: sobra },
+  ].filter((p) => p.valor > 0);
   // partes muito pequenas são desenhadas um pouco maiores: no tamanho real, a borda branca as esconderia. Os valores são os exatos
-  const meio = Math.min(Math.max(parte, 0.014), 0.986) * Math.PI; // metade do ângulo da fatia
-  const alturas = gasto.tipos.map((t) => Math.max((altBarra * t.valor) / gasto.total, 6 * k));
-  const ajuste = altBarra / alturas.reduce((a, b) => a + b, 0);
-  const px = cx + r * Math.cos(meio);
-  const dy = r * Math.sin(meio);
-  const fatia = (deCima: boolean) => `M${cx},${cy}L${px},${cy - dy}A${r},${r} 0 ${(deCima ? parte > 0.5 : parte <= 0.5) ? 1 : 0} ${deCima ? 1 : 0} ${px},${cy + dy}Z`;
-  // passando de meia pizza, a linha sai do ponto mais alto do círculo, e não de trás dele
-  const saida = parte > 0.5 ? { x: cx, dy: r } : { x: px, dy };
-  let y = topoBarra;
+  const pesos = partes.map((p) => Math.max(p.valor, 0.014));
+  const soma = pesos.reduce((a, b) => a + b, 0);
+
+  // ângulos em sentido horário, a partir do topo
+  const ponto = (raio: number, a: number) => `${cx + raio * Math.sin(a)},${cy - raio * Math.cos(a)}`;
+  let fim = 0;
+  const fatias = partes.map((p, i) => {
+    const ini = fim;
+    fim += (pesos[i] / soma) * 2 * Math.PI;
+    const meio = (ini + fim) / 2;
+    const texto = fmt.moeda(p.valor * 100);
+    // o rótulo cabe se os quatro cantos da sua caixa ficam dentro da fatia; se não couber no meio do anel, tenta mais para fora
+    const w = Math.max(p.nome.length * 5.3, texto.length * 7) * k * 0.5;
+    const h = 14 * k;
+    const metade = (fim - ini) / 2;
+    const raio = [0, 3, 6, 9].map((d) => meioAnel + d * k).find((rr) =>
+      [[-w, -h], [w, -h], [-w, h], [w, h]].every(([dx, dy]) => {
+        const x = rr * Math.sin(meio) + dx;
+        const y = -rr * Math.cos(meio) + dy;
+        const dist = Math.hypot(x, y);
+        const desvio = Math.abs(Math.atan2(Math.sin(Math.atan2(x, -y) - meio), Math.cos(Math.atan2(x, -y) - meio)));
+        const folga = metade - desvio; // ângulo que sobra até o lado da fatia
+        return dist <= r - 2 * k && dist >= furo && (folga >= Math.PI / 2 || dist * Math.sin(folga) >= 4 * k);
+      }),
+    );
+    return {
+      ...p,
+      texto,
+      cabe: raio != null,
+      // cada arco é feito em duas metades: assim uma fatia que ocupa a rosca inteira também é desenhada
+      d: `M${ponto(r, ini)}A${r},${r} 0 0 1 ${ponto(r, meio)}A${r},${r} 0 0 1 ${ponto(r, fim)}L${ponto(furo, fim)}A${furo},${furo} 0 0 0 ${ponto(furo, meio)}A${furo},${furo} 0 0 0 ${ponto(furo, ini)}Z`,
+      x: cx + (raio ?? 0) * Math.sin(meio),
+      y: cy - (raio ?? 0) * Math.cos(meio),
+    };
+  });
 
   return (
-    <div ref={ref} className="grafico-area grafico-fixo barra-pizza" style={{ height: alt }}>
+    <div ref={ref} className="grafico-area grafico-fixo rosca" style={{ height: alt }}>
       {largura > 0 && (
-        <svg width={larg} height={alt} role="img" aria-label={`De cada R$ 100 faturados, ${fmt.moeda(parte * 100)} foram para abastecimento e ${fmt.moeda((1 - parte) * 100)} sobraram.`}>
-          <path d={`M${saida.x},${cy - saida.dy}L${xBarra},${topoBarra}M${saida.x},${cy + saida.dy}L${xBarra},${topoBarra + altBarra}`} className="pizza-ligacao" />
-          <g key={geracao} className="pizza-marcas">
-            {parte >= 1 ? (
-              <circle cx={cx} cy={cy} r={r} className="pizza-gasto" />
-            ) : (
-              <>
-                <path d={fatia(false)} className="pizza-sobra">
-                  <title>{`Sobra: ${fmt.pct(1 - parte)}`}</title>
-                </path>
-                <path d={fatia(true)} className="pizza-gasto">
-                  <title>{`Abastecimento: ${fmt.pct(parte)}`}</title>
-                </path>
-              </>
-            )}
-            {gasto.tipos.map((t, i) => {
-              const h = alturas[i] * ajuste;
-              const y0 = y;
-              y += h;
-              return (
-                <rect key={t.combustivel} x={xBarra} y={y0} width={larguraBarra} height={h} className={`tipo-${t.combustivel}`}>
-                  <title>{`${COMBUSTIVEL[t.combustivel]}: ${fmt.moeda(t.valor)} (${fmt.pct(t.valor / gasto.total)} do gasto)`}</title>
-                </rect>
-              );
-            })}
+        <svg width={larg} height={alt} role="img" aria-label={`De cada R$ 100 faturados: ${fatias.map((f) => `${f.nome} ${f.texto}`).join(", ")}.`}>
+          <g key={geracao} className="rosca-fatias">
+            {fatias.map((f) => (
+              <g key={f.classe} className={f.classe}>
+                <title>{`${f.nome}: ${f.texto} de cada R$ 100 (${fmt.pct(f.valor)})`}</title>
+                <path d={f.d} />
+                {f.cabe && (
+                  <text x={f.x} y={f.y} textAnchor="middle">
+                    <tspan x={f.x} dy="-0.35em" className="rosca-nome">{f.nome}</tspan>
+                    <tspan x={f.x} dy="1.15em" className="rosca-valor">{f.texto}</tspan>
+                  </text>
+                )}
+              </g>
+            ))}
           </g>
         </svg>
       )}
@@ -356,7 +377,7 @@ function Composicao({ faturamento, gasto }: { faturamento: number; gasto: NonNul
               ["chave chave-sobra", <>Sobra <strong className="forte">{fmt.moeda((1 - parte) * 100)}</strong></>],
             ]}
           />
-          <BarraDePizza parte={parte} gasto={gasto} />
+          <Rosca faturamento={faturamento} gasto={gasto} />
         </>
       )}
       {gasto.tipos.length > 0 && (

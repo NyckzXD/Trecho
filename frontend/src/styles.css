@@ -709,19 +709,20 @@ input[type="text"] {
   .kpis.kpis-gasto { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1.1fr)) repeat(2, minmax(0, 0.9fr)); }
   .kpis.kpis-4 { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
 }
-/* barra de pizza: cada combustível tem um tom fixo de Asfalto */
-.tipo-diesel_s10 { --tom: var(--gasto); }
-.tipo-diesel_s500 { --tom: #4a628f; }
-.tipo-arla { --tom: #8799bb; }
-.tipo-refrigeracao { --tom: #bcc7da; }
-[class*="tipo-"] { fill: var(--tom); }
+/* rosca: cada combustível tem um tom fixo de Asfalto; --sobre é a cor do rótulo dentro da fatia */
+.tipo-diesel_s10 { --tom: var(--gasto); --sobre: #fff; }
+.tipo-diesel_s500 { --tom: #4a628f; --sobre: #fff; }
+.tipo-arla { --tom: #8799bb; --sobre: var(--texto); }
+.tipo-refrigeracao { --tom: #bcc7da; --sobre: var(--texto); }
+.fatia-sobra { --tom: var(--sobra); --sobre: var(--texto); }
 .chave[class*="tipo-"] { background: var(--tom); }
-.pizza-gasto { fill: var(--gasto); }
-.pizza-sobra { fill: var(--sobra); }
-.pizza-marcas > * { stroke: var(--superficie); stroke-width: 2; stroke-linejoin: round; }
-.pizza-marcas { animation: surgir 0.4s ease-out both; }
-.pizza-ligacao { fill: none; stroke: var(--eixo); stroke-width: 1; }
-.grafico-area.barra-pizza { min-height: 0; }
+.rosca-fatias { animation: surgir 0.4s ease-out both; }
+.rosca-fatias path { fill: var(--tom); stroke: var(--superficie); stroke-width: 2; stroke-linejoin: round; }
+.rosca-fatias text { fill: var(--sobre); pointer-events: none; }
+.rosca .rosca-nome { font-size: 0.72rem; font-weight: 550; }
+.rosca .rosca-valor { font-size: 0.88rem; font-weight: 680; }
+.grafico-area.rosca { min-height: 0; margin-block: 0.25rem; }
+.grafico-area.rosca svg { cursor: default; }
 .composicao .grafico-legenda strong { color: var(--texto); font-variant-numeric: tabular-nums; }
 .composicao h3 { margin-top: 0.75rem; }
 .tipos-gasto { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
