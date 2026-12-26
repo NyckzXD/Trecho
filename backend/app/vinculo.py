@@ -8,6 +8,8 @@ Regras:
 - Motorista da viagem: primeiro condutor do MDF-e, ou o último incluído por evento 110114.
 - Atribuição manual (tabela atribuicoes, feita na tela da viagem) vale mais que tudo: troca a placa e/ou o motorista
   do MDF-e (ou do romaneio) e de todos os CT-e da viagem. origem_veiculo vira "manual".
+- CT-e colocado à mão numa viagem (tabela ctes_viagens) fica nela, seja a de um MDF-e ou uma criada à mão, mesmo que
+  outro MDF-e o liste. Se essa viagem sumir ou o MDF-e dela for cancelado, volta a valer o que os XMLs informam.
 """
 
 import unicodedata
@@ -15,7 +17,7 @@ import unicodedata
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .models import Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
+from .models import Atribuicao, Cte, CteViagem, Evento, Mdfe, Motorista, Veiculo, ViagemManual
 
 AUTORIZADO = {"100", "150"}
 EVENTO_OK = {None, "134", "135", "136"}
@@ -83,6 +85,16 @@ def vincular(db: Session) -> None:
         for chave in m.chaves_cte or []:
             mdfe_do_cte[chave] = m
 
+    # CT-e colocados à mão numa viagem: passam na frente do que os MDF-e listam
+    viagens_manuais = {str(i) for i in db.scalars(select(ViagemManual.id))}
+    mdfe_por_chave = {m.chave: m for m in mdfes if m.situacao == "autorizado"}
+    manual_do_cte: dict[str, str] = {}  # chave do CT-e -> id da viagem criada à mão
+    for x in db.scalars(select(CteViagem)):
+        if x.tipo == "manual" and x.referencia in viagens_manuais:
+            manual_do_cte[x.chave_cte] = x.referencia
+        elif x.tipo == "mdfe" and x.referencia in mdfe_por_chave:
+            mdfe_do_cte[x.chave_cte] = mdfe_por_chave[x.referencia]
+
     ctes = list(db.scalars(select(Cte)))
     substituidos = {c.chave_referenciada for c in ctes
                     if c.chave_referenciada and c.tipo_cte == "3" and c.status_sefaz in AUTORIZADO
@@ -117,7 +129,8 @@ def vincular(db: Session) -> None:
         else:
             c.situacao = "valido"
         c.rota = rotulo_rota(c.mun_inicio, c.uf_inicio, c.mun_fim, c.uf_fim)
-        m = mdfe_do_cte.get(c.chave)
+        viagem_manual = manual_do_cte.get(c.chave)
+        m = None if viagem_manual else mdfe_do_cte.get(c.chave)
         if m is not None:  # o MDF-e é o documento oficial do veículo da viagem: tem prioridade
             c.mdfe_id, c.placa = m.id, m.placa_viagem
             c.origem_veiculo = "manual" if m.origem_manual else "mdfe"
@@ -129,10 +142,18 @@ def vincular(db: Session) -> None:
             c.mdfe_id, c.placa = None, c.placa_xml
             c.motorista_nome, cpf = c.motorista_nome_xml, c.motorista_cpf_xml
             c.origem_veiculo = "cte" if (c.placa_xml or c.motorista_nome_xml) else None
-        # viagem: o MDF-e; sem MDF-e, o romaneio da carga (quando o CT-e informa)
-        c.viagem_chave = f"M{c.mdfe_id}" if c.mdfe_id else (f"R{c.romaneio}" if c.romaneio else None)
-        if c.mdfe_id is None and c.romaneio:
-            placa_man, reboques_man, mot_man = manuais.get(("romaneio", c.romaneio), (None, [], None))
+        # viagem: a criada à mão em que ele foi colocado; o MDF-e; sem os dois, o romaneio da carga (se o CT-e informa)
+        chave_manual = None  # onde está a atribuição de viagem que não é de MDF-e
+        if viagem_manual:
+            c.viagem_chave, chave_manual = f"V{viagem_manual}", ("manual", viagem_manual)
+        elif c.mdfe_id:
+            c.viagem_chave = f"M{c.mdfe_id}"
+        elif c.romaneio:
+            c.viagem_chave, chave_manual = f"R{c.romaneio}", ("romaneio", c.romaneio)
+        else:
+            c.viagem_chave = None
+        if chave_manual:
+            placa_man, reboques_man, mot_man = manuais.get(chave_manual, (None, [], None))
             if placa_man:
                 c.placa, c.origem_veiculo = placa_man, "manual"
             if reboques_man:

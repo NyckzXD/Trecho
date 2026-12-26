@@ -19,15 +19,16 @@ from sqlalchemy.orm import Session
 
 from . import analise, comparativo
 from .abastecimentos import router as rotas_abastecimentos
-from .cadastros import atribuicao_json, router as rotas_cadastros
+from .cadastros import atribuicao_json, referencia_da_viagem, router as rotas_cadastros
 from .autenticacao import exigir_login, get_db, router as rotas_autenticacao
 from .analise import DIMENSOES, Filtros
 from .consumo import anexar_consumo
 from .database import migrar
 from .exemplos import gerar as gerar_exemplos, zip_xmls
 from .exportacao import relatorio
-from .models import Atribuicao, Cte, Evento, Importacao, KmViagem, Mdfe, XmlArquivo
+from .models import Atribuicao, Cte, CteViagem, Evento, Importacao, KmViagem, Mdfe, XmlArquivo
 from .parsers.xml_fiscal import CteLido, EventoLido, MdfeLido, XmlNaoReconhecido, ler_xml
+from .viagens_manuais import router as rotas_viagens
 from .vinculo import condutor_do_xml, vincular
 
 MAX_ARQUIVO = 200 * 1024 * 1024
@@ -41,6 +42,7 @@ app = FastAPI(title="Trecho — faturamento CT-e/MDF-e", version="0.2.0", depend
 app.include_router(rotas_autenticacao)
 app.include_router(rotas_cadastros)
 app.include_router(rotas_abastecimentos)
+app.include_router(rotas_viagens)
 
 
 @app.get("/api/saude")
@@ -144,6 +146,7 @@ async def importar(arquivos: list[UploadFile], db: Session):
     db.add(imp)
     db.flush()
     msgs: list[str] = []
+    chaves_cte: list[str] = []  # todos os CT-e do envio, novos ou repetidos: a tela da viagem usa para colocá-los nela
     # arquivo idêntico de CT-e/MDF-e é relido (assim melhorias na leitura valem para o que já foi importado);
     # evento idêntico é só ignorado
     hashes = set(db.scalars(select(Evento.arquivo_hash)))
@@ -179,6 +182,7 @@ async def importar(arquivos: list[UploadFile], db: Session):
             doc, nome = leitura.documento, nome[:255]
             guardar_xml(h, xml)  # se o documento acabar ignorado, o XML órfão sai na limpeza do fim
             if isinstance(doc, CteLido):
+                chaves_cte.append(doc.chave)
                 existente = ctes.get(doc.chave)
                 if existente is None:
                     ctes[doc.chave] = novo = Cte(importacao_id=imp.id, arquivo_nome=nome, arquivo_hash=h, **_campos_cte(doc))
@@ -236,7 +240,7 @@ async def importar(arquivos: list[UploadFile], db: Session):
     _limpar_xmls_orfaos(db)
     db.commit()
     vincular(db)
-    return imp_json(imp)
+    return {**imp_json(imp), "chaves_cte": list(dict.fromkeys(chaves_cte))}
 
 
 def _limpar_xmls_orfaos(db: Session) -> None:
@@ -278,9 +282,11 @@ def excluir_importacao(imp_id: int, db: Session = Depends(get_db)):
 def limpar_base(db: Session = Depends(get_db)):
     db.query(Cte).update({Cte.mdfe_id: None})
     # o cadastro de motoristas e placas e os abastecimentos ficam; as atribuições e os km eram das viagens que saem
-    # junto com os documentos
-    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo, Atribuicao, KmViagem):
+    # junto com os documentos. As viagens criadas à mão não vêm dos documentos: ficam, só que sem CT-e
+    for modelo in (Cte, Mdfe, Evento, Importacao, XmlArquivo, CteViagem):
         db.execute(delete(modelo))
+    for modelo in (Atribuicao, KmViagem):
+        db.execute(delete(modelo).where(modelo.tipo != "manual"))
     db.commit()
     return {"ok": True}
 
@@ -338,19 +344,29 @@ def listar_viagens(situacao: str | None = "autorizado", busca: str | None = None
                    inicio_pag: int = 0, f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
     linhas = analise.viagens(db, f, situacao or None, busca)
     total_fat = sum(v["faturamento"] for v in linhas)
-    return {"total": len(linhas), "faturamento": total_fat,
+    # frete informado das viagens ainda sem CT-e: à parte, porque o faturamento é a soma dos CT-e
+    frete_sem_cte = sum(v.get("frete") or 0 for v in linhas if not v["ctes"])
+    return {"total": len(linhas), "faturamento": total_fat, "frete_sem_cte": frete_sem_cte,
             "itens": anexar_consumo(db, linhas[inicio_pag:inicio_pag + limite])}
 
 
 @app.get("/api/viagens/{ref}")
 def obter_viagem(ref: str, db: Session = Depends(get_db)):
-    """ref: "M<id>" (MDF-e; um número sozinho também vale) ou "R<romaneio>"."""
+    """ref: "M<id>" (MDF-e; um número sozinho também vale), "V<id>" (criada à mão) ou "R<romaneio>"."""
+    if ref.startswith("V"):
+        _, id_ = referencia_da_viagem(db, ref)
+        linha = analise.viagem_criada(db, int(id_))
+        anexar_consumo(db, [linha])
+        cs = db.scalars(select(Cte).where(Cte.viagem_chave == f"V{id_}").order_by(Cte.emissao, Cte.id))
+        xml = {"placa": linha["placa_xml"], "reboques": [], "motorista_nome": None, "motorista_cpf": None}
+        return {**linha, "lista_ctes": [{**analise.cte_json(c), "colocado_a_mao": True} for c in cs],
+                "ctes_nao_importados": [], "atribuicao": atribuicao_json(db, "manual", id_), "xml": xml}
     if ref.startswith("R"):
         linha = analise.viagem_romaneio(db, ref[1:])
         if not linha:
             raise HTTPException(404, "Viagem não encontrada.")
         anexar_consumo(db, [linha])
-        q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == ref[1:]).order_by(Cte.emissao, Cte.id)
+        q = select(Cte).where(Cte.viagem_chave == ref).order_by(Cte.emissao, Cte.id)
         cs = list(db.scalars(q))
         nomes = {c.motorista_nome_xml for c in cs if c.motorista_nome_xml}
         xml = {"placa": linha["placa_xml"], "reboques": [], "motorista_nome": nomes.pop() if len(nomes) == 1 else None, "motorista_cpf": None}
@@ -363,10 +379,12 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
     m = db.get(Mdfe, mdfe_id)
     if not m:
         raise HTTPException(404, "Viagem não encontrada.")
-    linha = next(v for v in analise.viagens(db, Filtros(), situacao=None) if v["id"] == mdfe_id)
+    linha = next(v for v in analise.viagens(db, Filtros(), situacao=None) if v["ref"] == f"M{mdfe_id}")
     anexar_consumo(db, [linha])
-    lista = [analise.cte_json(c) for c in db.scalars(analise.ctes(db, Filtros(), situacao=None, mdfe_id=mdfe_id))]
-    importados = {c["chave"] for c in lista}
+    a_mao = set(db.scalars(select(CteViagem.chave_cte).where(CteViagem.tipo == "mdfe", CteViagem.referencia == m.chave)))
+    lista = [{**analise.cte_json(c), "colocado_a_mao": c.chave in a_mao} for c in db.scalars(analise.ctes(db, Filtros(), situacao=None, mdfe_id=mdfe_id))]
+    # CT-e do MDF-e que foi para outra viagem está importado, só não aparece aqui
+    importados = set(db.scalars(select(Cte.chave).where(Cte.chave.in_(m.chaves_cte or []))))
     condutor = condutor_do_xml(db, m)
     xml = {"placa": m.placa, "reboques": m.reboques or [], "motorista_nome": condutor.get("nome"), "motorista_cpf": condutor.get("cpf")}
     return {**linha, "lista_ctes": lista, "ctes_nao_importados": [k for k in (m.chaves_cte or []) if k not in importados],
@@ -375,12 +393,15 @@ def obter_viagem(ref: str, db: Session = Depends(get_db)):
 
 @app.get("/api/ctes")
 def listar_ctes(situacao: str | None = "valido", busca: str | None = None, limite: int = Query(50, le=1000),
-                inicio_pag: int = 0, f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
-    q = analise.ctes(db, f, situacao or None, busca)
+                inicio_pag: int = 0, sem_viagem: bool = False, fora_de: str | None = None,
+                f: Filtros = Depends(filtros), db: Session = Depends(get_db)):
+    q = analise.ctes(db, f, situacao or None, busca, sem_viagem=sem_viagem, fora_de=fora_de)
     total = db.scalar(select(func.count()).select_from(q.subquery()))
     soma = db.scalar(select(func.coalesce(func.sum(q.subquery().c.valor_prestacao), 0)))
+    itens = list(db.scalars(q.offset(inicio_pag).limit(limite)))
+    nomes = analise.nomes_das_viagens(db, {c.viagem_chave for c in itens if c.viagem_chave})
     return {"total": total, "faturamento": float(soma or 0),
-            "itens": [analise.cte_json(c) for c in db.scalars(q.offset(inicio_pag).limit(limite))]}
+            "itens": [{**analise.cte_json(c), "viagem_nome": nomes.get(c.viagem_chave)} for c in itens]}
 
 
 # ---------- download dos XMLs ----------
@@ -415,8 +436,14 @@ def baixar_xmls_viagem(ref: str, db: Session = Depends(get_db)):
     mdfe = None
     if ref.startswith("R"):
         romaneio = ref[1:]
-        ctes = list(db.scalars(select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio).order_by(Cte.emissao, Cte.id)))
+        ctes = list(db.scalars(select(Cte).where(Cte.viagem_chave == ref).order_by(Cte.emissao, Cte.id)))
         nome = f"viagem-romaneio-{re.sub(r'[^0-9A-Za-z_-]', '_', romaneio)[:40]}"
+    elif ref.startswith("V"):
+        _, id_ = referencia_da_viagem(db, ref)
+        ctes = list(db.scalars(select(Cte).where(Cte.viagem_chave == f"V{id_}").order_by(Cte.emissao, Cte.id)))
+        nome = f"viagem-manual-{id_}"
+        if not ctes:
+            raise HTTPException(404, "Esta viagem ainda não tem CT-e.")
     else:
         try:
             mdfe = db.get(Mdfe, int(ref.removeprefix("M")))

@@ -7,9 +7,10 @@ from decimal import Decimal
 from sqlalchemy import String, cast, distinct, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
-from .models import Cte, Mdfe
+from .cadastros import chaves_dos_motoristas
+from .models import Cte, Mdfe, ViagemManual
 from .validacao import apenas_alfanum
-from .vinculo import _nome_chave, atribuicoes
+from .vinculo import _nome_chave, atribuicoes, rotulo_rota
 
 SEM_VALOR = "(não informado)"
 NAO_IDENTIFICADO = {"placa": "Placa não identificada", "motorista": "Motorista não identificado"}
@@ -97,7 +98,10 @@ def resumo(db: Session, f: Filtros) -> dict:
     sem_viagem = soma(Cte.viagem_chave.is_(None))
     por_romaneio = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0),
                                                    func.count(distinct(Cte.romaneio)))
-                              .where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))).one()
+                              .where(Cte.viagem_chave.startswith("R"))).one()
+    criadas = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0),
+                                              func.count(distinct(Cte.viagem_chave)))
+                         .where(Cte.viagem_chave.startswith("V"))).one()
     sem_placa = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
                            .where(Cte.placa.is_(None))).one()
     pelo_cte = db.execute(_base(f).add_columns(func.count(Cte.id), func.coalesce(func.sum(Cte.valor_prestacao), 0))
@@ -117,6 +121,7 @@ def resumo(db: Session, f: Filtros) -> dict:
         "sem_viagem": {"ctes": sem_viagem[0], "faturamento": _f(sem_viagem[1])},
         "sem_mdfe": {"ctes": sem_mdfe[0], "faturamento": _f(sem_mdfe[1])},
         "por_romaneio": {"ctes": por_romaneio[0], "faturamento": _f(por_romaneio[1]), "viagens": por_romaneio[2]},
+        "por_viagem_manual": {"ctes": criadas[0], "faturamento": _f(criadas[1]), "viagens": criadas[2]},
         "sem_placa": {"ctes": sem_placa[0], "faturamento": _f(sem_placa[1])},
         "placa_pelo_cte": {"ctes": pelo_cte[0], "faturamento": _f(pelo_cte[1])},
         "atribuido_manual": {"ctes": manual[0], "faturamento": _f(manual[1])},
@@ -148,6 +153,8 @@ def agrupar(db: Session, dimensao: str, f: Filtros, ordem: str = "faturamento", 
                 rot = f"MDF-e {m.numero} · {m.placa_viagem or m.placa or '?'}"
             elif l.grupo and l.grupo.startswith("R"):
                 rot = f"Romaneio {l.grupo[1:]} (sem MDF-e)"
+            elif l.grupo and l.grupo.startswith("V"):
+                rot = f"Viagem manual {l.grupo[1:]}"
             else:
                 rot = "Sem MDF-e nem romaneio"
         elif dimensao == "tomador" and l.grupo:
@@ -244,13 +251,14 @@ def _rota_mdfe(m: Mdfe) -> str:
 
 
 def viagens(db: Session, f: Filtros, situacao: str | None = "autorizado", busca: str | None = None):
-    """Uma linha por MDF-e e, para CT-e sem MDF-e, uma por romaneio. Faturamento soma os CT-e válidos da viagem.
+    """Uma linha por MDF-e, por viagem criada à mão e, para os outros CT-e, por romaneio. Faturamento soma os CT-e válidos.
 
     MDF-e: o período usa a emissão do MDF-e. Romaneio: os filtros valem sobre os CT-e (período pela emissão do CT-e).
+    Criada à mão: o período usa a data informada.
     """
     linhas = _viagens_mdfe(db, f, situacao, busca)
     if situacao in (None, "autorizado"):
-        linhas += _viagens_romaneio(db, f, busca)
+        linhas += _viagens_romaneio(db, f, busca) + _viagens_criadas(db, f, busca)
     linhas.sort(key=lambda v: (v["inicio_viagem"] or v["emissao"] or ""), reverse=True)
     return linhas
 
@@ -329,11 +337,11 @@ def _rota_grupo(rotas: list[str]) -> str:
 def _viagens_romaneio(db: Session, f: Filtros, busca: str | None, romaneio: str | None = None) -> list[dict]:
     reboques_man = {ref: rebs for (tipo, ref), (_, rebs, _) in atribuicoes(db).items() if tipo == "romaneio"}
     com_reboque = [ref for ref, rebs in reboques_man.items() if f.placa in rebs]
-    q = _base(replace(f, placa=None) if com_reboque else f).add_columns(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None))
+    q = _base(replace(f, placa=None) if com_reboque else f).add_columns(Cte).where(Cte.viagem_chave.startswith("R"))
     if com_reboque:
         q = q.where(or_(Cte.placa == f.placa, Cte.romaneio.in_(com_reboque)))
     if romaneio is not None:
-        q = select(Cte).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio, Cte.situacao == "valido")
+        q = select(Cte).where(Cte.viagem_chave == f"R{romaneio}", Cte.situacao == "valido")
     elif busca:
         t = f"%{busca.strip()}%"
         q = q.where(or_(Cte.romaneio.ilike(t), Cte.placa.ilike(t), Cte.motorista_nome.ilike(t)))
@@ -371,6 +379,83 @@ def viagem_romaneio(db: Session, romaneio: str) -> dict | None:
     return linhas[0] if linhas else None
 
 
+def _viagens_criadas(db: Session, f: Filtros, busca: str | None = None, id_: int | None = None) -> list[dict]:
+    """Viagens criadas à mão. Sem placa ou motorista escolhidos, valem os dos CT-e, se todos concordam."""
+    q = select(ViagemManual)
+    if id_ is not None:
+        q = q.where(ViagemManual.id == id_)
+    if f.inicio:
+        q = q.where(ViagemManual.data >= f.inicio)
+    if f.fim:
+        q = q.where(ViagemManual.data <= f.fim)
+    if f.uf_origem:
+        q = q.where(ViagemManual.uf_inicio == f.uf_origem)
+    if f.uf_destino:
+        q = q.where(ViagemManual.uf_fim == f.uf_destino)
+    criadas = list(db.scalars(q))
+    if not criadas:
+        return []
+    grupos: dict[str, list[Cte]] = {}
+    for c in db.scalars(select(Cte).where(Cte.viagem_chave.startswith("V"), Cte.situacao == "valido")):
+        grupos.setdefault(c.viagem_chave, []).append(c)
+    manuais = atribuicoes(db)
+    chaves_cadastro = chaves_dos_motoristas(db) if f.motorista else {}
+    termo = (busca or "").strip().lower()
+    linhas = []
+    for v in criadas:
+        ref, rota = f"V{v.id}", rotulo_rota(v.mun_inicio, v.uf_inicio, v.mun_fim, v.uf_fim)
+        cs = grupos.get(ref, [])
+        placa_man, reboques, mot = manuais.get(("manual", str(v.id)), (None, [], None))
+
+        def unico(attr):
+            vals = {getattr(c, attr) for c in cs if getattr(c, attr)}
+            return vals.pop() if len(vals) == 1 else None
+        placa = placa_man or unico("placa")
+        nome = mot.nome if mot else unico("motorista_nome")
+        if f.placa and (placa is not None if f.placa == "-" else f.placa not in (placa, *reboques)):
+            continue
+        if f.motorista:
+            chaves = {c.motorista_chave for c in cs if c.motorista_chave} | ({chaves_cadastro[mot.id]} if mot else set())
+            if chaves if f.motorista == "-" else f.motorista not in chaves:
+                continue
+        if f.rota and f.rota != rota:
+            continue
+        if (f.tomador and f.tomador not in {c.tomador_doc for c in cs}) or (
+                f.emitente and f.emitente not in {c.emitente_cnpj for c in cs}):
+            continue
+        if termo and not any(termo in (t or "").lower() for t in (f"viagem manual {v.id}", placa, nome, rota, *reboques)):
+            continue
+        linhas.append({
+            "ref": ref, "tipo": "manual", "romaneio": None,
+            "id": v.id, "chave": None, "numero": None, "serie": None,
+            "emissao": v.data.isoformat(), "inicio_viagem": None,
+            "placa": placa, "placa_xml": unico("placa_xml"), "atribuicao_manual": bool(placa_man or reboques or mot),
+            "reboques": reboques, "reboques_xml": [], "motorista_nome": nome,
+            "motorista_cpf": mot.cpf if mot else None, "condutores": [], "rota": rota,
+            "mun_inicio": v.mun_inicio, "uf_inicio": v.uf_inicio, "mun_fim": v.mun_fim, "uf_fim": v.uf_fim,
+            "ufs_percurso": [], "municipios_carregamento": [], "municipios_descarga": [],
+            "faturamento": sum(_f(c.valor_prestacao) for c in cs), "ctes": len(cs), "ctes_declarados": None,
+            "nfes_declaradas": None, "peso_kg": sum(_f(c.peso_kg) for c in cs),
+            "valor_carga": sum(_f(c.valor_carga) for c in cs), "situacao": "manual", "encerrado": None,
+            "emitente_nome": unico("emitente_nome"), "arquivo_nome": None,
+            "frete": _f(v.frete) if v.frete is not None else None, "observacao": v.observacao,
+        })
+    return linhas
+
+
+def viagem_criada(db: Session, id_: int) -> dict | None:
+    linhas = _viagens_criadas(db, Filtros(), id_=id_)
+    return linhas[0] if linhas else None
+
+
+def nomes_das_viagens(db: Session, chaves: set[str]) -> dict[str, str]:
+    """viagem_chave dos CT-e -> nome da viagem para mostrar."""
+    ids = [int(k[1:]) for k in chaves if k.startswith("M")]
+    numeros = dict(db.execute(select(Mdfe.id, Mdfe.numero).where(Mdfe.id.in_(ids))).all()) if ids else {}
+    return {k: f"MDF-e {numeros.get(int(k[1:]))}" if k[0] == "M" else
+            f"Viagem manual {k[1:]}" if k[0] == "V" else f"Romaneio {k[1:]}" for k in chaves}
+
+
 def cte_json(c: Cte) -> dict:
     return {
         "id": c.id, "chave": c.chave, "numero": c.numero, "serie": c.serie,
@@ -389,12 +474,18 @@ def cte_json(c: Cte) -> dict:
     }
 
 
-def ctes(db: Session, f: Filtros, situacao: str | None = "valido", busca: str | None = None, mdfe_id: int | None = None):
+def ctes(db: Session, f: Filtros, situacao: str | None = "valido", busca: str | None = None, mdfe_id: int | None = None,
+         sem_viagem: bool = False, fora_de: str | None = None):
+    """sem_viagem: só os que não estão em viagem nenhuma; fora_de: esconde os que já estão nesta viagem_chave."""
     q = f.aplicar(select(Cte))
     if situacao:
         q = q.where(Cte.situacao == situacao)
     if mdfe_id is not None:
         q = q.where(Cte.mdfe_id == mdfe_id)
+    if sem_viagem:
+        q = q.where(Cte.viagem_chave.is_(None))
+    if fora_de:
+        q = q.where(or_(Cte.viagem_chave.is_(None), Cte.viagem_chave != fora_de))
     if busca:
         t = f"%{busca.strip()}%"
         q = q.where(or_(Cte.numero.ilike(t), Cte.chave.ilike(t), Cte.tomador_nome.ilike(t), Cte.placa.ilike(t),
@@ -421,7 +512,10 @@ def opcoes(db: Session) -> dict:
         "placas": [p for p, _ in placas],
         "motoristas": sorted([{"chave": k, "nome": n or k} for k, n in motoristas], key=lambda x: x["nome"]),
         "tomadores": sorted([{"chave": k, "nome": n or k} for k, n in tomadores], key=lambda x: x["nome"]),
-        "rotas": rotas, "ufs_origem": ufs_o, "ufs_destino": ufs_d,
+        "rotas": rotas,
+        "rotas_manuais": sorted({rotulo_rota(*r) for r in db.execute(select(
+            ViagemManual.mun_inicio, ViagemManual.uf_inicio, ViagemManual.mun_fim, ViagemManual.uf_fim).distinct())}),
+        "ufs_origem": ufs_o, "ufs_destino": ufs_d,
         "emitentes": [{"chave": k, "nome": n or k} for k, n in emitentes],
         "periodo": {"inicio": dmin.date().isoformat() if dmin else None, "fim": dmax.date().isoformat() if dmax else None},
     }

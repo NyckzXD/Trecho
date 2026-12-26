@@ -5,6 +5,7 @@ import {
   api,
   fmt,
   SITUACAO,
+  type Cte,
   type Filtros,
   type Viagem,
   type ViagemDetalhe,
@@ -22,7 +23,9 @@ import {
 } from "../componentes";
 import { IconeCaminhao, IconeCarreta, IconePessoa } from "../icones";
 import { ConsumoViagem, MediaViagem } from "./ConsumoViagem";
-import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
+import { CamposConjunto, useConjunto } from "./Conjunto";
+import { FormViagem } from "./FormViagem";
+import { JanelaCtes } from "./JanelaCtes";
 
 const LIMITE = 50;
 
@@ -140,10 +143,12 @@ function TabelaRecolhivel({
   );
 }
 
-const MAX_REBOQUES = 4; // o servidor recusa mais que isso
-
 export const nomeViagem = (v: Viagem) =>
-  v.tipo === "mdfe" ? `MDF-e ${v.numero}` : `Romaneio ${v.romaneio}`;
+  v.tipo === "mdfe"
+    ? `MDF-e ${v.numero}`
+    : v.tipo === "manual"
+      ? `Viagem manual ${v.id}`
+      : `Romaneio ${v.romaneio}`;
 
 const SeloManual = ({ titulo }: { titulo: string }) => (
   <span className="selo-manual" title={titulo}>
@@ -164,53 +169,18 @@ function FormAtribuicao({
   aoSalvar: () => void;
   aoCancelar: () => void;
 }) {
-  const veiculos = useCarregar(api.veiculos, []);
-  const motoristas = useCarregar(api.motoristas, []);
-  const [veiculoId, setVeiculoId] = useState(
-    v.atribuicao?.veiculo?.id.toString() ?? "",
-  );
-  // uma linha por reboque, na ordem do conjunto ("" = linha ainda sem placa escolhida)
-  const [reboques, setReboques] = useState<string[]>(
-    v.atribuicao?.reboques.map((r) => r.id.toString()) ?? [],
-  );
-  const [motoristaId, setMotoristaId] = useState(
-    v.atribuicao?.motorista?.id.toString() ?? "",
-  );
+  const conjunto = useConjunto(v.atribuicao);
   const [observacao, setObservacao] = useState(v.atribuicao?.observacao ?? "");
-  const [novo, setNovo] = useState<"tracao" | "reboque" | "motorista" | null>(
-    null,
-  );
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // só os ativos, mais o que já está escolhido (mesmo que tenha sido desativado depois)
-  const visivel = (x: { id: number; ativo: boolean }, escolhidos: string[]) =>
-    x.ativo || escolhidos.includes(x.id.toString());
-  const tracoes = (veiculos.dados ?? []).filter(
-    (x) => x.tipo === "tracao" && visivel(x, [veiculoId]),
-  );
-  const carretas = (veiculos.dados ?? []).filter(
-    (x) => x.tipo === "reboque" && visivel(x, reboques),
-  );
-  const pessoas = (motoristas.dados ?? []).filter((x) =>
-    visivel(x, [motoristaId]),
-  );
-
-  const trocarReboque = (i: number, id: string) =>
-    setReboques((rs) => rs.map((r, k) => (k === i ? id : r)));
-  const tirarReboque = (i: number) =>
-    setReboques((rs) => rs.filter((_, k) => k !== i));
-  const incluirReboque = (id: string) =>
-    setReboques((rs) => {
-      const vazia = rs.indexOf("");
-      return vazia >= 0
-        ? rs.map((r, k) => (k === vazia ? id : r))
-        : [...rs, id];
-    });
-
   const salvar = async () => {
-    const reboqueIds = reboques.filter(Boolean).map(Number);
-    if (!veiculoId && reboqueIds.length === 0 && !motoristaId) {
+    const escolha = conjunto.entrada();
+    if (
+      !escolha.veiculo_id &&
+      escolha.reboque_ids.length === 0 &&
+      !escolha.motorista_id
+    ) {
       setErro(
         "Escolha uma placa, um motorista ou os dois. Para voltar ao que o XML informa, use Remover atribuição.",
       );
@@ -220,9 +190,7 @@ function FormAtribuicao({
     setEnviando(true);
     try {
       await api.atribuir(v.ref, {
-        veiculo_id: veiculoId ? Number(veiculoId) : null,
-        reboque_ids: reboqueIds,
-        motorista_id: motoristaId ? Number(motoristaId) : null,
+        ...escolha,
         observacao: observacao || null,
       });
       aoSalvar();
@@ -233,215 +201,13 @@ function FormAtribuicao({
     }
   };
 
-  const opcaoPlaca = (x: {
-    id: number;
-    placa: string;
-    descricao: string | null;
-    ativo: boolean;
-  }) => (
-    <option key={x.id} value={x.id}>
-      {x.placa}
-      {x.descricao ? ` · ${x.descricao}` : ""}
-      {x.ativo ? "" : " (desativada)"}
-    </option>
-  );
-  const carregando = !veiculos.dados || !motoristas.dados;
   return (
     <div
       className="atribuicao-form"
       role="group"
       aria-label="Atribuir conjunto e motorista"
     >
-      <Erro
-        msg={veiculos.erro ?? motoristas.erro}
-        onTentar={() => (veiculos.recarregar(), motoristas.recarregar())}
-      />
-
-      <label className="campo">
-        Placa (tração)
-        {/* só as placas cadastradas; o marcador vazio não aparece na lista aberta */}
-        <select
-          value={veiculoId}
-          onChange={(e) => setVeiculoId(e.target.value)}
-          disabled={carregando || tracoes.length === 0}
-          data-autofocus
-        >
-          <option value="" disabled hidden>
-            {tracoes.length === 0
-              ? "Nenhuma tração cadastrada"
-              : "Selecione a placa"}
-          </option>
-          {tracoes.length > 0 && (
-            <optgroup label="Tração">{tracoes.map(opcaoPlaca)}</optgroup>
-          )}
-        </select>
-      </label>
-      <div className="links-campo">
-        {veiculoId && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => setVeiculoId("")}
-          >
-            Não atribuir tração
-          </button>
-        )}
-      </div>
-      {novo === "tracao" && (
-        <div className="cadastro-rapido">
-          <FormVeiculo
-            compacto
-            tipoFixo="tracao"
-            aoSalvar={(x) => (
-              setNovo(null),
-              veiculos.recarregar(),
-              setVeiculoId(x.id.toString())
-            )}
-            aoCancelar={() => setNovo(null)}
-          />
-        </div>
-      )}
-
-      <fieldset className="reboques-campo">
-        <legend>
-          Reboques{" "}
-          {reboques.length > 0 && (
-            <span className="mudo">({reboques.length})</span>
-          )}
-        </legend>
-        {reboques.map((r, i) => {
-          // cada reboque só pode aparecer uma vez no conjunto
-          const livres = carretas.filter(
-            (x) => x.id.toString() === r || !reboques.includes(x.id.toString()),
-          );
-          return (
-            <div key={i} className="reboque-linha">
-              <span className="reboque-ordem mudo" aria-hidden="true">
-                {i + 1}º
-              </span>
-              <select
-                value={r}
-                onChange={(e) => trocarReboque(i, e.target.value)}
-                disabled={carregando}
-                aria-label={`${i + 1}º reboque`}
-              >
-                <option value="" disabled hidden>
-                  {livres.length === 0
-                    ? "Nenhum reboque disponível"
-                    : "Selecione o reboque"}
-                </option>
-                {livres.length > 0 && (
-                  <optgroup label="Reboques">{livres.map(opcaoPlaca)}</optgroup>
-                )}
-              </select>
-              <button
-                type="button"
-                className="btn-icone pequeno"
-                onClick={() => tirarReboque(i)}
-                aria-label={`Tirar o ${i + 1}º reboque`}
-                title="Tirar este reboque"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-          );
-        })}
-        <div className="links-campo">
-          {reboques.length < MAX_REBOQUES && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => setReboques((rs) => [...rs, ""])}
-              disabled={carregando}
-            >
-              + Adicionar reboque
-            </button>
-          )}
-          {novo !== "reboque" &&
-            reboques.filter(Boolean).length < MAX_REBOQUES && (
-              <button
-                type="button"
-                className="link"
-                onClick={() => setNovo("reboque")}
-              >
-                + Cadastrar reboque novo
-              </button>
-            )}
-        </div>
-        {novo === "reboque" && (
-          <div className="cadastro-rapido">
-            <FormVeiculo
-              compacto
-              tipoFixo="reboque"
-              aoSalvar={(x) => (
-                setNovo(null),
-                veiculos.recarregar(),
-                incluirReboque(x.id.toString())
-              )}
-              aoCancelar={() => setNovo(null)}
-            />
-          </div>
-        )}
-      </fieldset>
-
-      <label className="campo">
-        Motorista
-        <select
-          value={motoristaId}
-          onChange={(e) => setMotoristaId(e.target.value)}
-          disabled={carregando || pessoas.length === 0}
-        >
-          <option value="" disabled hidden>
-            {pessoas.length === 0
-              ? "Nenhum motorista cadastrado"
-              : "Selecione o motorista"}
-          </option>
-          {pessoas.length > 0 && (
-            <optgroup label="Motoristas">
-              {pessoas.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.nome}
-                  {x.cpf ? ` · ${fmt.cpf(x.cpf)}` : ""}
-                  {x.ativo ? "" : " (desativado)"}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      <div className="links-campo">
-        {motoristaId && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => setMotoristaId("")}
-          >
-            Não atribuir motorista
-          </button>
-        )}
-        {novo !== "motorista" && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => setNovo("motorista")}
-          >
-            + Cadastrar motorista novo
-          </button>
-        )}
-      </div>
-      {novo === "motorista" && (
-        <div className="cadastro-rapido">
-          <FormMotorista
-            compacto
-            aoSalvar={(x) => (
-              setNovo(null),
-              motoristas.recarregar(),
-              setMotoristaId(x.id.toString())
-            )}
-            aoCancelar={() => setNovo(null)}
-          />
-        </div>
-      )}
+      <CamposConjunto c={conjunto} focar />
 
       <label className="campo">
         Observação <span className="mudo">(opcional: por que mudou)</span>
@@ -463,7 +229,7 @@ function FormAtribuicao({
           type="button"
           className="btn primario"
           onClick={salvar}
-          disabled={enviando || carregando || novo !== null}
+          disabled={enviando || conjunto.ocupado}
         >
           {enviando && <Faixas />}
           {enviando ? "Salvando…" : "Salvar atribuição"}
@@ -580,6 +346,143 @@ function Atribuicao({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
   );
 }
 
+/** Viagem criada à mão que ainda não tem CT-e válido: o que há para mostrar é o frete informado. */
+const freteSemCte = (v: Viagem) =>
+  v.tipo === "manual" && v.ctes === 0 && v.frete != null;
+
+function diferencaFrete(d: number): string {
+  if (Math.abs(d) < 0.005) return "igual à soma dos CT-e";
+  return `os CT-e somam ${fmt.moeda(Math.abs(d))} a ${d > 0 ? "mais" : "menos"}`;
+}
+
+/** Editar e excluir uma viagem criada à mão. */
+function AcoesViagemManual({
+  v,
+  aoMudar,
+  aoExcluir,
+}: {
+  v: ViagemDetalhe;
+  aoMudar: () => void;
+  aoExcluir: () => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const excluir = async () => {
+    if (
+      !window.confirm(
+        `Excluir a ${nomeViagem(v).toLowerCase()}? Não dá para desfazer. Os CT-e dela continuam importados.`,
+      )
+    )
+      return;
+    setErro(null);
+    try {
+      await api.excluirViagem(v.ref);
+      aoExcluir();
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
+  return (
+    <div className="viagem-manual-acoes">
+      <Gaveta
+        central
+        aberta={editando}
+        onFechar={() => setEditando(false)}
+        titulo={`Editar · ${nomeViagem(v)}`}
+      >
+        <FormViagem
+          inicial={v}
+          aoSalvar={() => (setEditando(false), aoMudar())}
+          aoCancelar={() => setEditando(false)}
+        />
+      </Gaveta>
+      <Erro msg={erro} />
+      <div className="acoes">
+        <button type="button" className="btn" onClick={() => setEditando(true)}>
+          Editar viagem
+        </button>
+        <button type="button" className="btn perigo" onClick={excluir}>
+          Excluir viagem
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ColocarCtes({ v, aoMudar }: { v: ViagemDetalhe; aoMudar: () => void }) {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <div className="colocar-ctes">
+      {v.lista_ctes.length === 0 && (
+        <p className="mudo pequeno">Esta viagem ainda não tem CT-e.</p>
+      )}
+      <button
+        type="button"
+        className={v.lista_ctes.length === 0 ? "btn primario" : "btn pequeno"}
+        onClick={() => setAberta(true)}
+      >
+        Atribuir CT-e
+      </button>
+      <Gaveta
+        central
+        aberta={aberta}
+        onFechar={() => setAberta(false)}
+        titulo={`Atribuir CT-e · ${nomeViagem(v)}`}
+      >
+        <JanelaCtes
+          viagem={v}
+          aoSalvar={() => (setAberta(false), aoMudar())}
+          aoCancelar={() => setAberta(false)}
+        />
+      </Gaveta>
+    </div>
+  );
+}
+
+/** Desfaz a atribuição de um CT-e: ele volta para onde os XMLs indicam. */
+function TirarCte({
+  v,
+  c,
+  aoMudar,
+}: {
+  v: ViagemDetalhe;
+  c: Cte;
+  aoMudar: () => void;
+}) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const tirar = async () => {
+    setErro(null);
+    setEnviando(true);
+    try {
+      await api.tirarCte(v.ref, c.id);
+      aoMudar();
+    } catch (e) {
+      setErro((e as Error).message);
+      setEnviando(false);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="link tirar-cte"
+        onClick={tirar}
+        disabled={enviando}
+        aria-label={`Tirar o CT-e ${c.numero} desta viagem`}
+        title="Atribuído à mão. Ao tirar, ele volta para onde os XMLs indicam."
+      >
+        Tirar da viagem
+      </button>
+      {erro && (
+        <div className="pequeno txt-alerta" role="alert">
+          {erro}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function DetalheViagem({
   id,
   onFechar,
@@ -594,34 +497,54 @@ export function DetalheViagem({
     erro,
     recarregar,
   } = useCarregar(() => (id ? api.viagem(id) : Promise.resolve(null)), [id]);
+  const mudou = () => (recarregar(), aoMudar());
   return (
     <Gaveta
       aberta={id !== null}
       onFechar={onFechar}
-      titulo={v && v.ref === id ? `Viagem · ${nomeViagem(v)}` : "Viagem"}
+      titulo={
+        v && v.ref === id
+          ? v.tipo === "manual"
+            ? nomeViagem(v)
+            : `Viagem · ${nomeViagem(v)}`
+          : "Viagem"
+      }
     >
       <Erro msg={erro} onTentar={recarregar} />
       {!erro && !(v && v.ref === id) && <Carregando />}
       {v && v.ref === id && (
         <>
           <div className="destaque-valor">
-            <span className="mudo pequeno">Faturamento da viagem</span>
-            <strong>{fmt.moeda(v.faturamento)}</strong>
+            <span className="mudo pequeno">
+              {freteSemCte(v) ? "Frete informado" : "Faturamento da viagem"}
+            </span>
+            <strong>{fmt.moeda(freteSemCte(v) ? v.frete : v.faturamento)}</strong>
             <span className="mudo pequeno">
               {v.ctes} CT-e
               {v.ctes_declarados != null && v.ctes_declarados !== v.ctes
                 ? ` (o MDF-e declara ${v.ctes_declarados})`
                 : ""}
+              {freteSemCte(v) && " · fora do faturamento, que soma só os CT-e"}
             </span>
           </div>
-          <div className="acoes-detalhe">
-            <BotaoBaixar url={api.urlXmlViagem(v.ref)}>
-              Baixar XMLs da viagem (.zip)
-            </BotaoBaixar>
-          </div>
+          {(v.tipo !== "manual" || v.lista_ctes.length > 0) && (
+            <div className="acoes-detalhe">
+              <BotaoBaixar url={api.urlXmlViagem(v.ref)}>
+                Baixar XMLs da viagem (.zip)
+              </BotaoBaixar>
+            </div>
+          )}
           <dl className="campos">
-            <dt>{v.tipo === "romaneio" ? "Primeiro CT-e" : "Emissão"}</dt>
-            <dd>{fmt.dataHora(v.emissao)}</dd>
+            <dt>
+              {v.tipo === "romaneio"
+                ? "Primeiro CT-e"
+                : v.tipo === "manual"
+                  ? "Data"
+                  : "Emissão"}
+            </dt>
+            <dd>
+              {v.tipo === "manual" ? fmt.data(v.emissao) : fmt.dataHora(v.emissao)}
+            </dd>
             <dt>Placa</dt>
             <dd>
               <span className="com-icone" title="Tração">
@@ -637,7 +560,8 @@ export function DetalheViagem({
                   <span className="mono mudo">{v.reboques.join(", ")}</span>
                 </span>
               )}
-              {(v.atribuicao?.veiculo ||
+              {v.tipo !== "manual" &&
+                (v.atribuicao?.veiculo ||
                 (v.atribuicao?.reboques.length ?? 0) > 0) && (
                 <SeloManual titulo="Conjunto atribuído à mão" />
               )}
@@ -651,7 +575,7 @@ export function DetalheViagem({
               {v.motorista_cpf && (
                 <span className="mudo pequeno">{fmt.cpf(v.motorista_cpf)}</span>
               )}
-              {v.atribuicao?.motorista && (
+              {v.tipo !== "manual" && v.atribuicao?.motorista && (
                 <SeloManual titulo="Motorista atribuído à mão" />
               )}
               {v.condutores.length > 1 && (
@@ -674,6 +598,25 @@ export function DetalheViagem({
             <dd>
               {fmt.ton(v.peso_kg)} · {fmt.moeda(v.valor_carga)} em mercadorias
             </dd>
+            {v.tipo === "manual" && (
+              <>
+                <dt>Frete informado</dt>
+                <dd>
+                  {fmt.moeda(v.frete)}
+                  {v.frete != null && v.ctes > 0 && (
+                    <div className="mudo pequeno">
+                      {diferencaFrete(v.faturamento - v.frete)}
+                    </div>
+                  )}
+                </dd>
+                {v.observacao && (
+                  <>
+                    <dt>Observação</dt>
+                    <dd>{v.observacao}</dd>
+                  </>
+                )}
+              </>
+            )}
             {v.tipo === "mdfe" && (
               <>
                 <dt>Situação</dt>
@@ -686,20 +629,30 @@ export function DetalheViagem({
               </>
             )}
           </dl>
-          <Atribuicao
-            key={`atribuicao-${v.ref}`}
-            v={v}
-            aoMudar={() => (recarregar(), aoMudar())}
-          />
+          {v.tipo === "manual" ? (
+            <AcoesViagemManual
+              key={`acoes-${v.ref}`}
+              v={v}
+              aoMudar={mudou}
+              aoExcluir={() => (onFechar(), aoMudar())}
+            />
+          ) : (
+            <Atribuicao key={`atribuicao-${v.ref}`} v={v} aoMudar={mudou} />
+          )}
           <ConsumoViagem
             key={`consumo-${v.ref}`}
             v={v}
-            aoMudar={() => (recarregar(), aoMudar())}
+            aoMudar={mudou}
           />
           <h3>
             CT-e da viagem{" "}
             <span className="mudo contagem">{v.lista_ctes.length}</span>
           </h3>
+          {(v.tipo === "manual" ||
+            (v.tipo === "mdfe" && v.situacao === "autorizado")) && (
+            <ColocarCtes key={`ctes-${v.ref}`} v={v} aoMudar={mudou} />
+          )}
+          {v.lista_ctes.length > 0 && (
           <TabelaRecolhivel key={v.ref} linhas={v.lista_ctes.length}>
             <table className="tabela">
               <thead>
@@ -723,6 +676,11 @@ export function DetalheViagem({
                           {SITUACAO[c.situacao]}
                         </div>
                       )}
+                      {c.colocado_a_mao && (
+                        <div>
+                          <TirarCte v={v} c={c} aoMudar={mudou} />
+                        </div>
+                      )}
                     </td>
                     <td>
                       {c.tomador_nome}
@@ -743,6 +701,7 @@ export function DetalheViagem({
               </tbody>
             </table>
           </TabelaRecolhivel>
+          )}
           {v.ctes_nao_importados.length > 0 && (
             <p className="txt-alerta pequeno">
               {v.ctes_nao_importados.length} CT-e listado(s) no MDF-e ainda não
@@ -768,6 +727,7 @@ export default function Viagens({
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const [inicio, setInicio] = useState(0);
   const [aberta, setAberta] = useState<string | null>(null);
+  const [criando, setCriando] = useState(false);
   const { dados, erro, carregando, recarregar } = useCarregar(
     () =>
       api.viagens(filtros, {
@@ -784,10 +744,21 @@ export default function Viagens({
         titulo="Viagens"
         sub={
           dados
-            ? `${fmt.numero(dados.total)} viagens (MDF-e autorizados e romaneios sem MDF-e) · ${fmt.moeda(dados.faturamento)}`
+            ? `${fmt.numero(dados.total)} viagens (MDF-e, romaneios e criadas à mão) · ${fmt.moeda(dados.faturamento)}${dados.frete_sem_cte ? ` · ${fmt.moeda(dados.frete_sem_cte)} de frete sem CT-e` : ""}`
             : undefined
         }
-        acoes={<BotaoExportar href={api.urlExcel(filtros)} />}
+        acoes={
+          <>
+            <BotaoExportar href={api.urlExcel(filtros)} />
+            <button
+              type="button"
+              className="btn primario"
+              onClick={() => setCriando(true)}
+            >
+              Nova viagem
+            </button>
+          </>
+        }
       />
       {barra}
       <div className="filtros">
@@ -809,7 +780,8 @@ export default function Viagens({
         </form>
         <span className="mudo pequeno">
           O período filtra pela emissão do MDF-e (nos romaneios, pela emissão
-          dos CT-e). Filtros de cliente e rota não se aplicam aos MDF-e.
+          dos CT-e; nas criadas à mão, pela data informada). Filtros de cliente
+          e rota não se aplicam aos MDF-e.
         </span>
       </div>
       <Erro msg={erro} onTentar={recarregar} />
@@ -858,13 +830,18 @@ export default function Viagens({
                       {v.tipo === "romaneio" && (
                         <div className="pequeno mudo">sem MDF-e</div>
                       )}
+                      {v.tipo === "manual" && v.ctes === 0 && (
+                        <div className="pequeno mudo">sem CT-e</div>
+                      )}
                     </td>
                     <td className="nowrap">
-                      {fmt.dataHora(v.inicio_viagem ?? v.emissao)}
+                      {v.tipo === "manual"
+                        ? fmt.data(v.emissao)
+                        : fmt.dataHora(v.inicio_viagem ?? v.emissao)}
                     </td>
                     <td className="mono nowrap">
                       {v.placa ?? "—"}
-                      {v.atribuicao_manual && (
+                      {v.atribuicao_manual && v.tipo !== "manual" && (
                         <SeloManual titulo="Placa ou motorista atribuídos à mão" />
                       )}
                     </td>
@@ -876,14 +853,23 @@ export default function Viagens({
                       <MediaViagem c={v.consumo} />
                     </td>
                     <td className="num nowrap forte">
-                      {fmt.moeda(v.faturamento)}
+                      {freteSemCte(v) ? (
+                        <>
+                          {fmt.moeda(v.frete)}
+                          <div className="mudo pequeno">frete informado</div>
+                        </>
+                      ) : (
+                        fmt.moeda(v.faturamento)
+                      )}
                     </td>
                     <td className="col-acao" onClick={(e) => e.stopPropagation()}>
-                      <BotaoBaixar
-                        pequeno
-                        url={api.urlXmlViagem(v.ref)}
-                        rotulo={`Baixar XMLs da viagem ${nomeViagem(v)} (.zip)`}
-                      />
+                      {(v.tipo !== "manual" || v.ctes > 0) && (
+                        <BotaoBaixar
+                          pequeno
+                          url={api.urlXmlViagem(v.ref)}
+                          rotulo={`Baixar XMLs da viagem ${nomeViagem(v)} (.zip)`}
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -900,6 +886,23 @@ export default function Viagens({
           onChange={setInicio}
         />
       )}
+      <Gaveta
+        central
+        aberta={criando}
+        onFechar={() => setCriando(false)}
+        titulo="Nova viagem"
+      >
+        {/* criada, abre o detalhe: é lá que se atribuem os CT-e */}
+        <FormViagem
+          aoSalvar={(ref) => (
+            setCriando(false),
+            recarregar(),
+            aposAtribuir(),
+            setAberta(ref)
+          )}
+          aoCancelar={() => setCriando(false)}
+        />
+      </Gaveta>
       <DetalheViagem
         id={aberta}
         onFechar={() => setAberta(null)}

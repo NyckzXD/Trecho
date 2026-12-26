@@ -59,8 +59,8 @@ function DetalheCte({ c, onFechar }: { c: Cte | null; onFechar: () => void }) {
             </dd>
             <dt>Viagem</dt>
             <dd>
-              {c.mdfe_id ? "MDF-e importado" : c.romaneio ? `Romaneio ${c.romaneio} (sem MDF-e)` : <span className="mudo">sem MDF-e nem romaneio</span>}
-              {c.mdfe_id && c.romaneio && <div className="mudo pequeno">Romaneio {c.romaneio}</div>}
+              {c.mdfe_id || c.viagem_chave?.startsWith("V") ? c.viagem_nome : c.romaneio ? `Romaneio ${c.romaneio} (sem MDF-e)` : <span className="mudo">sem MDF-e nem romaneio</span>}
+              {c.romaneio && !c.viagem_chave?.startsWith("R") && <div className="mudo pequeno">Romaneio {c.romaneio}</div>}
             </dd>
             <dt>NF-e</dt>
             <dd className="mono pequeno">

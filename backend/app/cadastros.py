@@ -1,7 +1,8 @@
 """Cadastro de motoristas e placas, e atribuição manual deles às viagens.
 
 A atribuição fica na tabela atribuicoes e é aplicada pelo vínculo (vinculo.py) sobre o que veio dos XMLs, por isso
-continua valendo depois de reimportar. A viagem é guardada pela chave do MDF-e ou pelo número do romaneio.
+continua valendo depois de reimportar. A viagem é guardada pela chave do MDF-e, pelo número do romaneio ou, se foi
+criada à mão, pelo id.
 """
 
 import re
@@ -14,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .autenticacao import get_db
-from .models import Abastecimento, Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo
+from .models import Abastecimento, Atribuicao, Cte, Evento, Mdfe, Motorista, Veiculo, ViagemManual
 from .validacao import apenas_alfanum, cpf_valido
 from .vinculo import AUTORIZADO, EVENTO_OK, INCLUSAO_CONDUTOR, atribuicoes, vincular
 
@@ -82,7 +83,7 @@ def _viagens_motoristas(db: Session) -> tuple[dict[int, int], dict[int, str]]:
     """Em quantas viagens cada motorista está, pelos documentos ou à mão (a atribuição manual substitui o documento),
     e a chave que o filtro de motorista usa para achá-las (a de Cte.motorista_chave).
 
-    Viagem: MDF-e autorizado ou romaneio com CT-e válido, como na tela Viagens.
+    Viagem: MDF-e autorizado, criada à mão ou romaneio com CT-e válido, como na tela Viagens.
     """
     por_cpf: dict[str, int] = {}
     por_nome: dict[str, int] = {}  # para quem vem sem CPF: prefere o cadastro com CPF, como o vínculo
@@ -102,7 +103,7 @@ def _viagens_motoristas(db: Session) -> tuple[dict[int, int], dict[int, str]]:
     manuais = {(a.tipo, a.referencia): a.motorista_id
                for a in db.scalars(select(Atribuicao).where(Atribuicao.motorista_id.is_not(None)))}
     viagens: set[tuple[int | None, str]] = set()
-    com_manual: dict[str, int] = {}
+    com_manual: dict[str, int | None] = {}
     chaves: dict[int | None, Counter] = {}
     for id_, chave, nome, cpf in db.execute(select(Mdfe.id, Mdfe.chave, Mdfe.motorista_nome, Mdfe.motorista_cpf)
                                             .where(Mdfe.situacao == "autorizado")):
@@ -113,6 +114,9 @@ def _viagens_motoristas(db: Session) -> tuple[dict[int, int], dict[int, str]]:
         viagens.add((dono, f"M{id_}"))
         if cpf:
             chaves.setdefault(dono, Counter())[cpf] += 1
+    for id_ in db.scalars(select(ViagemManual.id)):
+        com_manual[f"V{id_}"] = manual = manuais.get(("manual", str(id_)))
+        viagens.add((manual, f"V{id_}"))
     # os CT-e trazem o motorista dos romaneios e o das viagens em que o MDF-e não informa condutor
     for viagem, romaneio, nome, chave in db.execute(
             select(Cte.viagem_chave, Cte.romaneio, Cte.motorista_nome, Cte.motorista_chave)
@@ -150,9 +154,15 @@ def _viagens_veiculos(db: Session) -> dict[str, int]:
     manuais = atribuicoes(db)
     for romaneio, placa in db.execute(
             select(Cte.romaneio, Cte.placa)
-            .where(Cte.situacao == "valido", Cte.mdfe_id.is_(None), Cte.romaneio.is_not(None)).distinct()):
+            .where(Cte.situacao == "valido", Cte.viagem_chave.startswith("R")).distinct()):
         for p in [placa, *manuais.get(("romaneio", romaneio), (None, [], None))[1]]:
             viagens.add((apenas_alfanum(p), f"R{romaneio}"))
+    for id_ in db.scalars(select(ViagemManual.id)):
+        placa, reboques, _ = manuais.get(("manual", str(id_)), (None, [], None))
+        viagens.update((p, f"V{id_}") for p in [placa, *reboques] if p)
+    for viagem, placa in db.execute(select(Cte.viagem_chave, Cte.placa).where(
+            Cte.situacao == "valido", Cte.viagem_chave.startswith("V"), Cte.placa.is_not(None)).distinct()):
+        viagens.add((apenas_alfanum(placa), viagem))
     return Counter(p for p, _ in viagens if p)
 
 
@@ -356,13 +366,18 @@ def trazer_dos_documentos(db: Session = Depends(get_db)):
 # ---------- atribuição às viagens ----------
 
 def referencia_da_viagem(db: Session, ref: str) -> tuple[str, str]:
-    """ "M<id>" -> ("mdfe", chave do MDF-e); "R<romaneio>" -> ("romaneio", romaneio). 404 se a viagem não existe."""
+    """ "M<id>" -> ("mdfe", chave do MDF-e); "R<romaneio>" -> ("romaneio", romaneio); "V<id>" -> ("manual", id).
+    404 se a viagem não existe."""
     if ref.startswith("R"):
         romaneio = ref[1:]
-        existe = db.scalar(select(Cte.id).where(Cte.mdfe_id.is_(None), Cte.romaneio == romaneio).limit(1))
+        existe = db.scalar(select(Cte.id).where(Cte.viagem_chave == ref).limit(1))
         if not romaneio or existe is None:
             raise HTTPException(404, "Viagem não encontrada.")
         return "romaneio", romaneio
+    if ref.startswith("V"):
+        if not ref[1:].isdecimal() or not db.get(ViagemManual, int(ref[1:])):
+            raise HTTPException(404, "Viagem não encontrada.")
+        return "manual", str(int(ref[1:]))
     try:
         m = db.get(Mdfe, int(ref.removeprefix("M")))
     except ValueError:
@@ -394,11 +409,12 @@ class AtribuicaoEntrada(BaseModel):
     observacao: str | None = None
 
 
-@router.put("/viagens/{ref}/atribuicao")
-def atribuir(ref: str, dados: AtribuicaoEntrada, db: Session = Depends(get_db)):
-    tipo, referencia = referencia_da_viagem(db, ref)
-    if dados.veiculo_id is None and not dados.reboque_ids and dados.motorista_id is None:
-        raise HTTPException(400, "Escolha uma placa, um motorista ou os dois.")
+def _sem_escolha(dados: AtribuicaoEntrada) -> bool:
+    return dados.veiculo_id is None and not dados.reboque_ids and dados.motorista_id is None
+
+
+def gravar_atribuicao(db: Session, tipo: str, referencia: str, dados: AtribuicaoEntrada) -> None:
+    """Confere e guarda o conjunto e o motorista da viagem, sem commit. Sem nada escolhido, apaga o que havia."""
     if len(dados.reboque_ids) != len(set(dados.reboque_ids)):
         raise HTTPException(400, "O mesmo reboque foi escolhido duas vezes.")
     if len(dados.reboque_ids) > MAX_REBOQUES:
@@ -423,12 +439,24 @@ def atribuir(ref: str, dados: AtribuicaoEntrada, db: Session = Depends(get_db)):
             raise HTTPException(400, f"A placa {r.placa} está cadastrada como tração; só reboques entram como reboque.")
     if dados.motorista_id is not None:
         conferir(Motorista, dados.motorista_id, "Motorista")
+    if _sem_escolha(dados):
+        if a:
+            db.delete(a)
+        return
     if a is None:
         a = Atribuicao(tipo=tipo, referencia=referencia)
         db.add(a)
     a.veiculo_id, a.motorista_id = dados.veiculo_id, dados.motorista_id
     a.reboque_ids = list(dados.reboque_ids)
     a.observacao = " ".join((dados.observacao or "").split())[:255] or None
+
+
+@router.put("/viagens/{ref}/atribuicao")
+def atribuir(ref: str, dados: AtribuicaoEntrada, db: Session = Depends(get_db)):
+    tipo, referencia = referencia_da_viagem(db, ref)
+    if _sem_escolha(dados):
+        raise HTTPException(400, "Escolha uma placa, um motorista ou os dois.")
+    gravar_atribuicao(db, tipo, referencia, dados)
     db.commit()
     vincular(db)
     return atribuicao_json(db, tipo, referencia)

@@ -117,6 +117,7 @@ def relatorio(db: Session, f: Filtros) -> bytes:
         ("ICMS destacado", r["icms"], MOEDA),
         ("Faturamento de CT-e sem MDF-e", r["sem_mdfe"]["faturamento"], MOEDA),
         ("  ...agrupados em viagens pelo romaneio", r["por_romaneio"]["faturamento"], MOEDA),
+        ("  ...em viagens criadas à mão", r["por_viagem_manual"]["faturamento"], MOEDA),
         ("Faturamento sem viagem (sem MDF-e nem romaneio)", r["sem_viagem"]["faturamento"], MOEDA),
         ("  ...com placa/motorista lidos do próprio CT-e", r["placa_pelo_cte"]["faturamento"], MOEDA),
         ("Faturamento com placa/motorista atribuídos à mão", r["atribuido_manual"]["faturamento"], MOEDA),
@@ -147,15 +148,17 @@ def relatorio(db: Session, f: Filtros) -> bytes:
     aba = wb.create_sheet("Viagens")
     _cabecalho(aba, [("Viagem", 18), ("Emissão", 17), ("Placa", 10), ("Reboques", 16), ("Motorista", 28), ("Rota", 44),
                      ("Faturamento", 15), ("CT-e", 7), ("Peso", 13), ("Valor da carga", 16), ("Encerrado", 10),
-                     ("Km", 9), ("Média km/L", 12), ("Diesel", 14), ("Diesel/faturamento", 18), ("Situação da média", 26)])
+                     ("Km", 9), ("Média km/L", 12), ("Diesel", 14), ("Diesel/faturamento", 18), ("Situação da média", 26),
+                     ("Frete informado", 16)])
     for v in anexar_consumo(db, analise.viagens(db, f)):
         cons = v["consumo"] or {}
-        aba.append([f"MDF-e {v['numero']}" if v["tipo"] == "mdfe" else f"Romaneio {v['romaneio']}", datetime.fromisoformat(v["emissao"]) if v["emissao"] else None, v["placa"],
+        nome = {"mdfe": f"MDF-e {v['numero']}", "romaneio": f"Romaneio {v['romaneio']}", "manual": f"Viagem manual {v['id']}"}
+        aba.append([nome[v["tipo"]], datetime.fromisoformat(v["emissao"]) if v["emissao"] else None, v["placa"],
                     ", ".join(v["reboques"]), v["motorista_nome"], v["rota"], v["faturamento"], v["ctes"],
                     v["peso_kg"], v["valor_carga"], {True: "sim", False: "não"}.get(v["encerrado"], "—"),
                     cons.get("km"), cons.get("media"), cons.get("custo"), cons.get("custo_faturamento"),
-                    _SITUACAO_CONSUMO.get(cons.get("situacao"))])
-    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 7: MOEDA, 9: KG, 10: MOEDA, 12: KM, 13: MEDIA, 14: MOEDA, 15: PCT})
+                    _SITUACAO_CONSUMO.get(cons.get("situacao")), v.get("frete")])
+    _formatar(aba, {2: "DD/MM/YYYY HH:MM", 7: MOEDA, 9: KG, 10: MOEDA, 12: KM, 13: MEDIA, 14: MOEDA, 15: PCT, 17: MOEDA})
 
     aba = wb.create_sheet("CT-e")
     _cabecalho(aba, [("Número", 9), ("Emissão", 17), ("Chave", 48), ("Tomador", 32), ("Remetente", 30),

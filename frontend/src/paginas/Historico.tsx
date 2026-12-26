@@ -22,7 +22,7 @@ export default function Historico({ aposMudanca }: { aposMudanca: () => void }) 
         titulo="Histórico de importações"
         acoes={
           dados && dados.length > 0 ? (
-            <button className="btn perigo" onClick={() => executar("Apagar TODOS os CT-e, MDF-e e eventos importados? Não dá para desfazer.", api.limpar)}>
+            <button className="btn perigo" onClick={() => executar("Apagar TODOS os CT-e, MDF-e e eventos importados? Não dá para desfazer. As viagens criadas à mão ficam, sem os CT-e.", api.limpar)}>
               Limpar base
             </button>
           ) : undefined

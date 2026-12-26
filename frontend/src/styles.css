@@ -619,6 +619,22 @@ input[type="text"] {
 .gaveta.janela .gaveta-corpo { padding: 1.1rem 1.25rem 1.25rem; }
 .gaveta.janela .atribuicao-form { margin: 0; padding: 0; border: 0; background: none; gap: 0.7rem; }
 
+/* viagem criada à mão e atribuição de CT-e */
+.rota-digitada { display: grid; gap: 0.6rem; }
+.viagem-manual-acoes { margin-top: 1rem; }
+.atribuicao-form .formulario-linha { gap: 0.6rem 0.75rem; }
+.atribuicao-form input[type="date"] { width: 100%; }
+.colocar-ctes { display: grid; gap: 0.6rem; justify-items: start; margin-bottom: 0.75rem; }
+.colocar-ctes p { margin: 0; }
+.link.tirar-cte { padding: 0; font-size: 0.8rem; }
+.janela-ctes { display: grid; gap: 0.75rem; }
+.janela-ctes p { margin: 0; }
+.janela-ctes .tabela-envolve { max-height: min(24rem, 45dvh); overflow-y: auto; }
+.janela-ctes thead th { position: sticky; top: 0; z-index: 1; }
+.janela-ctes input[type="checkbox"], .check input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--primaria); cursor: pointer; }
+.janela-ctes tr.escolhido td { background: var(--primaria-suave); }
+.janela-ctes .rodape-ctes { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; justify-content: space-between; align-items: center; }
+
 /* ---------- carregamento (Carregamento.tsx): pontos que crescem até virar as faixas do símbolo ---------- */
 /* Cada faixa é recortada (clip-path) até sobrar um ponto; nada é esticado, então os cantos do símbolo não deformam.
    Medidas em unidades do SVG: --ponto é o recorte e --origem a distância até o ponto de partida, no meio do símbolo. */

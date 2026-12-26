@@ -209,6 +209,7 @@ def anexar_consumo(db: Session, linhas: list[dict]) -> list[dict]:
     for v in linhas:
         inicio = v["inicio_viagem"] or v["emissao"]
         v["consumo"] = consumo.da_viagem(v["placa"], datetime.fromisoformat(inicio).date() if inicio else None,
-                                         kms.get((v["tipo"], v["chave"] if v["tipo"] == "mdfe" else v["romaneio"])),
+                                         kms.get((v["tipo"], {"mdfe": v["chave"], "romaneio": v["romaneio"],
+                                                              "manual": str(v["id"])}[v["tipo"]])),
                                          v["faturamento"])
     return linhas

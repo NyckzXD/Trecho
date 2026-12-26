@@ -155,7 +155,7 @@ const MAX_POR_LOTE = 500;
 const MAX_BYTES_LOTE = 50 * 1024 * 1024;
 
 /** Divide o envio para não estourar limites de upload (zip grande vai sozinho num lote). */
-function emLotes(arquivos: File[]): File[][] {
+export function emLotes(arquivos: File[]): File[][] {
   const lotes: File[][] = [];
   let atual: File[] = [];
   let bytes = 0;

@@ -116,7 +116,7 @@ class Cte(Base):
     motorista_nome: Mapped[str | None] = mapped_column(String(255))
     motorista_chave: Mapped[str | None] = mapped_column(String(255), index=True)  # CPF, ou nome se não houver CPF
     origem_veiculo: Mapped[str | None] = mapped_column(String(10), index=True)  # manual | mdfe | cte | None
-    viagem_chave: Mapped[str | None] = mapped_column(String(64), index=True)  # "M<id do MDF-e>" ou "R<romaneio>"
+    viagem_chave: Mapped[str | None] = mapped_column(String(64), index=True)  # "M<id do MDF-e>", "V<id da ViagemManual>" ou "R<romaneio>"
 
 
 class Evento(Base):
@@ -173,14 +173,15 @@ class Atribuicao(Base):
     """Conjunto (uma tração e os reboques) e/ou motorista escolhidos à mão para uma viagem. Vale mais que o MDF-e e o CT-e.
 
     A viagem é identificada pela chave de acesso do MDF-e (tipo "mdfe") ou pelo número do romaneio (tipo "romaneio"),
-    e não pelo id, para a atribuição sobreviver a excluir e importar de novo os mesmos XMLs.
+    e não pelo id, para a atribuição sobreviver a excluir e importar de novo os mesmos XMLs. A viagem criada à mão
+    (tipo "manual") não vem de XML: usa o id de ViagemManual.
     """
 
     __tablename__ = "atribuicoes"
     __table_args__ = (UniqueConstraint("tipo", "referencia"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio
+    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio | manual
     referencia: Mapped[str] = mapped_column(String(60))
     veiculo_id: Mapped[int | None] = mapped_column(ForeignKey("veiculos.id", ondelete="RESTRICT"), index=True)  # tração
     reboque_ids: Mapped[list | None] = mapped_column(JSON, default=list)  # ids de Veiculo tipo reboque, na ordem
@@ -188,6 +189,34 @@ class Atribuicao(Base):
     observacao: Mapped[str | None] = mapped_column(String(255))
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class ViagemManual(Base):
+    """Viagem criada à mão, sem MDF-e. O conjunto e o motorista ficam em Atribuicao; os CT-e, em CteViagem."""
+
+    __tablename__ = "viagens_manuais"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[date] = mapped_column(Date, index=True)
+    mun_inicio: Mapped[str] = mapped_column(String(100))
+    uf_inicio: Mapped[str] = mapped_column(String(2))
+    mun_fim: Mapped[str] = mapped_column(String(100))
+    uf_fim: Mapped[str] = mapped_column(String(2))
+    frete: Mapped[Decimal | None] = mapped_column(Dinheiro)  # informado à mão; não entra no faturamento, que é dos CT-e
+    observacao: Mapped[str | None] = mapped_column(String(255))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CteViagem(Base):
+    """CT-e colocado à mão numa viagem (identificada como em Atribuicao). Vale mais que o MDF-e e o romaneio."""
+
+    __tablename__ = "ctes_viagens"
+    __table_args__ = (UniqueConstraint("chave_cte"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave_cte: Mapped[str] = mapped_column(String(44))
+    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | manual
+    referencia: Mapped[str] = mapped_column(String(60))
 
 
 class Abastecimento(Base):
@@ -220,7 +249,7 @@ class KmViagem(Base):
     __table_args__ = (UniqueConstraint("tipo", "referencia"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio
+    tipo: Mapped[str] = mapped_column(String(10))  # mdfe | romaneio | manual
     referencia: Mapped[str] = mapped_column(String(60))
     km_saida: Mapped[int] = mapped_column(Integer)
     km_chegada: Mapped[int | None] = mapped_column(Integer)

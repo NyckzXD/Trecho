@@ -4,7 +4,7 @@ import { Faixas } from "../Carregamento";
 import { Erro, useCarregar } from "../componentes";
 import { FormMotorista, FormVeiculo } from "./FormulariosCadastro";
 
-const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+export const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 
 /** Km com pontos de milhar enquanto digita. O hodômetro não tem casas decimais aqui. */
 export const digitarKm = (texto: string) => {
@@ -24,10 +24,10 @@ export function lerDecimal(texto: string): number | null {
 const lerPreco = (texto: string) => lerDecimal(texto.includes(",") ? texto : texto.replace(".", ","));
 /** A mesma conta do servidor (3 casas nos litros, 4 no preço), em inteiros para não errar o centavo. */
 const calcularTotal = (litros: number, preco: number) => Math.round((Math.round(litros * 1e3) * Math.round(preco * 1e4)) / 1e5) / 100;
-const escrever = (n: number | undefined, casas: number) =>
+export const escrever = (n: number | undefined, casas: number) =>
   n == null ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: casas });
 
-const hoje = () => {
+export const hoje = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };

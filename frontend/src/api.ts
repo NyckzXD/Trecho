@@ -91,8 +91,8 @@ export interface Serie {
 }
 
 export interface Viagem {
-  ref: string; // "M<id>" (MDF-e) ou "R<romaneio>"
-  tipo: "mdfe" | "romaneio";
+  ref: string; // "M<id>" (MDF-e), "R<romaneio>" ou "V<id>" (criada à mão)
+  tipo: "mdfe" | "romaneio" | "manual";
   romaneio: string | null;
   id: number | null;
   chave: string | null;
@@ -124,6 +124,24 @@ export interface Viagem {
   emitente_nome: string | null;
   arquivo_nome: string | null;
   consumo: ConsumoViagem | null;
+  // só nas criadas à mão
+  frete?: number | null; // informado; o faturamento continua sendo a soma dos CT-e
+  observacao?: string | null;
+  mun_inicio?: string;
+  mun_fim?: string;
+}
+
+export interface ViagemEntrada {
+  data: string;
+  mun_inicio: string;
+  uf_inicio: string;
+  mun_fim: string;
+  uf_fim: string;
+  frete: number | null;
+  observacao: string | null;
+  veiculo_id: number | null;
+  reboque_ids: number[];
+  motorista_id: number | null;
 }
 
 export interface ConsumoViagem {
@@ -219,6 +237,8 @@ export interface Cte {
   fonte_veiculo_xml: "rodo" | "obscont" | "xobs" | null;
   romaneio: string | null;
   viagem_chave: string | null;
+  viagem_nome?: string | null; // na lista de CT-e: em que viagem ele está
+  colocado_a_mao?: boolean; // no detalhe da viagem: dá para tirar
   arquivo_nome: string;
 }
 
@@ -273,6 +293,7 @@ export interface Importacao {
   ignorados: number;
   erros: number;
   mensagens: string[];
+  chaves_cte?: string[]; // só na resposta do envio: os CT-e que vieram nele, novos ou repetidos
 }
 
 export interface Opcoes {
@@ -280,6 +301,7 @@ export interface Opcoes {
   motoristas: { chave: string; nome: string }[];
   tomadores: { chave: string; nome: string }[];
   rotas: string[];
+  rotas_manuais?: string[]; // das viagens criadas à mão
   ufs_origem: string[];
   ufs_destino: string[];
   emitentes: { chave: string; nome: string }[];
@@ -362,8 +384,14 @@ export const api = {
   serie: (d: Dimensao, escala: "dia" | "mes", f: Filtros, top = 8) => req<Serie>(`/api/serie/${d}${qs({ ...f, escala, top })}`),
   comparativo: (f: Filtros, escala?: "dia" | "mes") => req<Comparativo>(`/api/comparativo${qs({ ...f, escala })}`),
   comparativoPor: (d: Dimensao, f: Filtros) => req<TabelaComparativo>(`/api/comparativo/${d}${qs({ ...f })}`),
-  viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem>>(`/api/viagens${qs({ ...f, ...extra })}`),
+  viagens: (f: Filtros, extra: Params = {}) => req<Pagina<Viagem> & { frete_sem_cte: number }>(`/api/viagens${qs({ ...f, ...extra })}`),
   viagem: (ref: string) => req<ViagemDetalhe>(`/api/viagens/${encodeURIComponent(ref)}`),
+  criarViagem: (v: ViagemEntrada) => req<{ ref: string }>("/api/viagens", corpoJson("POST", v)),
+  editarViagem: (ref: string, v: ViagemEntrada) => req<{ ref: string }>(`/api/viagens/${encodeURIComponent(ref)}`, corpoJson("PUT", v)),
+  excluirViagem: (ref: string) => req(`/api/viagens/${encodeURIComponent(ref)}`, { method: "DELETE" }),
+  colocarCtes: (ref: string, chaves: string[]) =>
+    req<{ colocados: number; ja_estavam: number }>(`/api/viagens/${encodeURIComponent(ref)}/ctes`, corpoJson("PUT", { chaves })),
+  tirarCte: (ref: string, id: number) => req(`/api/viagens/${encodeURIComponent(ref)}/ctes/${id}`, { method: "DELETE" }),
   ctes: (f: Filtros, extra: Params = {}) => req<Pagina<Cte>>(`/api/ctes${qs({ ...f, ...extra })}`),
   importacoes: () => req<Importacao[]>("/api/importacoes"),
   excluirImportacao: (id: number) => req(`/api/importacoes/${id}`, { method: "DELETE" }),
@@ -445,7 +473,7 @@ export const DIMENSAO: Record<Dimensao, string> = {
   emitente: "Filial emitente",
   dia: "Dia",
   mes: "Mês",
-  viagem: "Viagem (MDF-e / romaneio)",
+  viagem: "Viagem (MDF-e / romaneio / manual)",
 };
 
 export const TIPO_VEICULO: Record<Veiculo["tipo"], string> = { tracao: "Tração (cavalo/caminhão)", reboque: "Reboque/semirreboque" };
