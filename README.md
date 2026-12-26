@@ -115,7 +115,7 @@ Testes: `cd backend; .venv\Scripts\python -m pytest`
 
 ## Como o gasto é comparado ao faturamento (Resumos)
 
-- **Gasto** = todos os abastecimentos lançados (diesel, Arla e refrigeração). **Sobra** = faturamento − gasto. Pedágio, manutenção
+- **Gasto** = todos os abastecimentos lançados (diesel, Arla e refrigeração). **Sobra** = faturamento − gasto (o card principal da tela). Pedágio, manutenção
   e outros custos não entram, porque não são lançados.
 - O abastecimento só tem data, placa e motorista. Nas abas Rota, Cliente, UF de destino e Viagem, e com filtro de cliente, rota,
   UF ou filial, a tela mostra só o faturamento.
