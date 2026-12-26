@@ -13,7 +13,12 @@ interface Rota {
   mun_fim: string;
   uf_fim: string;
 }
-const SEM_ROTA: Rota = { mun_inicio: "", uf_inicio: "", mun_fim: "", uf_fim: "" };
+const SEM_ROTA: Rota = {
+  mun_inicio: "",
+  uf_inicio: "",
+  mun_fim: "",
+  uf_fim: "",
+};
 
 /** "Cidade/UF → Cidade/UF" em partes, ou null se falta alguma (CT-e sem município, por exemplo). */
 function partesDaRota(rota: string): Rota | null {
@@ -64,7 +69,8 @@ export function FormViagem({
     if (Object.values(rota).some((x) => !x.trim()))
       return setErro("Informe a cidade e a UF de origem e de destino.");
     const valor = lerDecimal(frete);
-    if (frete.trim() && valor === null) return setErro("Confira o valor do frete.");
+    if (frete.trim() && valor === null)
+      return setErro("Confira o valor do frete.");
     setErro(null);
     setEnviando(true);
     try {
@@ -85,7 +91,11 @@ export function FormViagem({
     }
   };
 
-  const ponta = (titulo: string, mun: "mun_inicio" | "mun_fim", uf: "uf_inicio" | "uf_fim") => (
+  const ponta = (
+    titulo: string,
+    mun: "mun_inicio" | "mun_fim",
+    uf: "uf_inicio" | "uf_fim",
+  ) => (
     <div className="formulario-linha cidade">
       <label className="campo">
         Cidade de {titulo}
@@ -138,7 +148,9 @@ export function FormViagem({
             inputMode="decimal"
             value={frete}
             onChange={(e) => setFrete(e.target.value)}
-            onBlur={() => setFrete((f) => escrever(lerDecimal(f) ?? undefined, 2))}
+            onBlur={() =>
+              setFrete((f) => escrever(lerDecimal(f) ?? undefined, 2))
+            }
             placeholder="0,00"
             autoComplete="off"
           />
@@ -154,7 +166,7 @@ export function FormViagem({
           <option value="" disabled hidden>
             Selecione a rota
           </option>
-          <option value={OUTRA}>Outra rota (digitar as cidades)</option>
+          <option value={OUTRA}>Nova rota</option>
           {rotas.length > 0 && (
             <optgroup label="Rotas já usadas">
               {rotas.map((r) => (
